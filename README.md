@@ -14,6 +14,7 @@ A production-ready, end-to-end Retrieval-Augmented Generation (RAG) application 
 - 📦 **Installable Package**: Install via pip with CLI commands
 - 🧪 **Unit Tests**: Comprehensive test coverage
 - 🔄 **Streaming Support**: Real-time response streaming
+- 🛡️ **Guardrails**: Prompt-injection, PII and system-prompt-leak checks with a red-team harness (see [`evals/README.md`](evals/README.md))
 
 ## 📁 Project Structure
 
