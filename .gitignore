@@ -58,3 +58,5 @@ volumes/
 # Model cache
 .cache/
 models/
+# Eval run outputs
+evals/results/

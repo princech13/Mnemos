@@ -3,6 +3,7 @@ FastAPI server for RAG application
 """
 from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import iterate_in_threadpool
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import os
@@ -12,6 +13,7 @@ import asyncio
 import json
 
 from .config_loader import get_config
+from .core.citations import build_citations
 from .core.document_processor import DocumentProcessor
 from .core.embedding_manager import EmbeddingManager
 from .core.milvus_manager import MilvusManager
@@ -42,11 +44,21 @@ class QueryRequest(BaseModel):
     stream: bool = Field(False, description="Stream the response")
 
 
+class Citation(BaseModel):
+    id: int
+    source: str
+    chunk_index: int
+    score: float
+    text: str
+    cited: bool
+
+
 class QueryResponse(BaseModel):
     question: str
     answer: str
     sources: List[str]
     num_sources: int
+    citations: List[Citation]
 
 
 class IngestRequest(BaseModel):
@@ -212,7 +224,8 @@ async def query(request: QueryRequest):
             question=result['query'],
             answer=result['response'],
             sources=result['sources'],
-            num_sources=result['num_sources']
+            num_sources=result['num_sources'],
+            citations=result['citations']
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -235,21 +248,16 @@ async def query_stream(request: QueryRequest):
             context = rag_pipeline.format_context(results)
             prompt = rag_pipeline.generate_prompt(request.question, context)
             
-            # Stream response
-            stream_response = rag_pipeline.client.chat(
-                model=config.ollama['model'],
-                messages=[{"role": "user", "content": prompt}],
-                stream=True
-            )
+            # Stream response (blocking Ollama iterator runs in a worker thread)
+            answer = ""
+            async for content in iterate_in_threadpool(rag_pipeline.generate_stream(prompt)):
+                answer += content
+                yield f"data: {json.dumps({'content': content})}\n\n"
             
-            for chunk in stream_response:
-                if 'message' in chunk and 'content' in chunk['message']:
-                    content = chunk['message']['content']
-                    yield f"data: {json.dumps({'content': content})}\n\n"
-            
-            # Send sources at the end
+            # Send sources and citations at the end
             sources = [r['source'] for r in results]
-            yield f"data: {json.dumps({'sources': sources, 'done': True})}\n\n"
+            citations = build_citations(results, answer)
+            yield f"data: {json.dumps({'sources': sources, 'citations': citations, 'done': True})}\n\n"
             
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
@@ -261,8 +269,13 @@ async def query_stream(request: QueryRequest):
 @app.post("/documents/upload", response_model=DocumentInfo)
 async def upload_document(file: UploadFile = File(...)):
     """Upload a document"""
+    # Strip any directory components to prevent path traversal
+    filename = Path(file.filename).name
+    if not filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    
     # Check file extension
-    file_ext = Path(file.filename).suffix.lower()
+    file_ext = Path(filename).suffix.lower()
     if file_ext not in config.document_processing['supported_extensions']:
         raise HTTPException(
             status_code=400,
@@ -271,7 +284,7 @@ async def upload_document(file: UploadFile = File(...)):
     
     # Save file
     upload_dir = Path(config.paths['upload_dir'])
-    file_path = upload_dir / file.filename
+    file_path = upload_dir / filename
     
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
@@ -279,7 +292,7 @@ async def upload_document(file: UploadFile = File(...)):
     file_size = file_path.stat().st_size
     
     return DocumentInfo(
-        filename=file.filename,
+        filename=filename,
         size=file_size,
         type=file_ext
     )
@@ -366,9 +379,10 @@ async def list_documents():
 async def delete_document(filename: str):
     """Delete an uploaded document"""
     upload_dir = Path(config.paths['upload_dir'])
-    file_path = upload_dir / filename
+    # Strip any directory components to prevent path traversal
+    file_path = upload_dir / Path(filename).name
     
-    if not file_path.exists():
+    if not file_path.is_file():
         raise HTTPException(status_code=404, detail="Document not found")
     
     file_path.unlink()

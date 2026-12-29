@@ -26,7 +26,9 @@ supported_extensions = [".txt", ".pdf", ".docx", ".md"]
 
 [retrieval]
 top_k = 5
-similarity_threshold = 0.7
+# Minimum cosine similarity for a chunk to be used as context.
+# (MiniLM scores for relevant chunks are typically 0.3-0.7; tune with evals.)
+similarity_threshold = 0.3
 
 [server]
 host = "0.0.0.0"
