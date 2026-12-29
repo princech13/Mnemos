@@ -22,6 +22,9 @@ python -m evals.run_eval --judge
 # Experiment with settings
 python -m evals.run_eval --chunk-size 500 --chunk-overlap 100 --top-k 3 --threshold 0.35
 
+# Rerank 20 candidates with a cross-encoder (compare against the same run without --rerank)
+python -m evals.run_eval --rerank --threshold 0.1 --rerank-threshold 0.3
+
 # Fail (exit 1) if quality drops - for CI
 python -m evals.run_eval --min-hit-rate 0.9 --min-mrr 0.7
 ```

@@ -49,6 +49,7 @@ class Citation(BaseModel):
     source: str
     chunk_index: int
     score: float
+    rerank_score: Optional[float] = None
     text: str
     cited: bool
 

@@ -30,6 +30,10 @@ SUPPORTED_EXTENSIONS = _cfg.document_processing['supported_extensions']
 # Retrieval Configuration
 TOP_K = _cfg.retrieval['top_k']
 SIMILARITY_THRESHOLD = _cfg.retrieval['similarity_threshold']
+RERANK_ENABLED = _cfg.retrieval.get('rerank_enabled', False)
+RERANK_MODEL = _cfg.retrieval.get('rerank_model', 'cross-encoder/ms-marco-MiniLM-L-6-v2')
+RERANK_CANDIDATES = _cfg.retrieval.get('rerank_candidates', 20)
+RERANK_THRESHOLD = _cfg.retrieval.get('rerank_threshold', 0.0)
 
 # Application Settings
 DATA_DIR = _cfg.paths['data_dir']

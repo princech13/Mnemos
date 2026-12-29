@@ -27,8 +27,16 @@ supported_extensions = [".txt", ".pdf", ".docx", ".md"]
 [retrieval]
 top_k = 5
 # Minimum cosine similarity for a chunk to be used as context.
-# (MiniLM scores for relevant chunks are typically 0.3-0.7; tune with evals.)
-similarity_threshold = 0.3
+# (MiniLM scores for relevant chunks are typically 0.3-0.7; use ~0.3 when
+# reranking is disabled. With reranking, keep this low and let the reranker decide.)
+similarity_threshold = 0.1
+
+# Cross-encoder reranking: retrieve `rerank_candidates` chunks, rerank, keep top_k.
+rerank_enabled = true
+rerank_model = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+rerank_candidates = 20
+# Minimum reranker relevance (0-1) for a chunk to be kept; 0 keeps all top_k.
+rerank_threshold = 0.3
 
 [server]
 host = "0.0.0.0"

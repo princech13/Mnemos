@@ -11,7 +11,8 @@ from src.rag_app.core.rag_pipeline import RAGPipeline, SYSTEM_PROMPT
 
 
 @pytest.fixture
-def pipeline():
+def pipeline(monkeypatch):
+    monkeypatch.setattr(config, "RERANK_ENABLED", False)
     embedding_manager = MagicMock()
     embedding_manager.generate_embedding.return_value = np.zeros(4)
     milvus_manager = MagicMock()
@@ -30,10 +31,24 @@ def test_retrieve_context_filters_by_explicit_threshold(pipeline):
     assert [r["source"] for r in results] == ["a.md"]
 
 
-def test_retrieve_context_defaults_to_config_threshold(pipeline):
+def test_retrieve_context_reranks_candidates_and_trims_to_top_k(pipeline):
+    pipeline.reranker = MagicMock()
+    pipeline.reranker.rerank.return_value = [{"text": "close", "source": "a.md", "score": 0.8, "rerank_score": 0.9}]
+    results = pipeline.retrieve_context("q", top_k=2, similarity_threshold=0.2, rerank=True,
+                                        rerank_candidates=15, rerank_threshold=0.4)
+    # Milvus is asked for the candidate pool, not top_k
+    assert pipeline.milvus_manager.search.call_args.args[1] == 15
+    # Cosine floor is applied before reranking ("far" at 0.1 is dropped)
+    candidates = pipeline.reranker.rerank.call_args.args[1]
+    assert [c["text"] for c in candidates] == ["close", "borderline"]
+    assert pipeline.reranker.rerank.call_args.args[2:] == (2, 0.4)
+    assert results[0]["rerank_score"] == 0.9
+
+
+def test_retrieve_context_defaults_to_config_threshold(pipeline, monkeypatch):
+    monkeypatch.setattr(config, "SIMILARITY_THRESHOLD", 0.3)
     results = pipeline.retrieve_context("q", top_k=3)
-    assert all(r["score"] >= config.SIMILARITY_THRESHOLD for r in results)
-    assert "far" not in [r["text"] for r in results]
+    assert [r["text"] for r in results] == ["close", "borderline"]
 
 
 def test_generate_response_passes_config_options(pipeline):

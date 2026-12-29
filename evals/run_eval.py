@@ -200,6 +200,9 @@ def main():
     parser.add_argument("--collection", default="rag_eval", help="Dedicated eval collection (dropped on each run)")
     parser.add_argument("--top-k", type=int, default=5)
     parser.add_argument("--threshold", type=float, default=None, help="Similarity threshold (default: config)")
+    parser.add_argument("--rerank", action="store_true", help="Rerank candidates with a cross-encoder")
+    parser.add_argument("--rerank-candidates", type=int, default=None, help="Candidates fetched before reranking (default: config)")
+    parser.add_argument("--rerank-threshold", type=float, default=None, help="Minimum reranker relevance 0-1 (default: config)")
     parser.add_argument("--chunk-size", type=int, default=None)
     parser.add_argument("--chunk-overlap", type=int, default=None)
     parser.add_argument("--judge", action="store_true", help="Also generate answers and score with an LLM judge")
@@ -216,7 +219,11 @@ def main():
     threshold = args.threshold if args.threshold is not None else config.SIMILARITY_THRESHOLD
 
     def retrieve(question: str) -> List[Dict]:
-        return pipeline.retrieve_context(question, args.top_k, similarity_threshold=threshold)
+        return pipeline.retrieve_context(
+            question, args.top_k, similarity_threshold=threshold,
+            rerank=args.rerank, rerank_candidates=args.rerank_candidates,
+            rerank_threshold=args.rerank_threshold,
+        )
 
     retrieval = evaluate_retrieval(cases, retrieve, args.top_k)
 
@@ -241,6 +248,9 @@ def main():
         "num_chunks": num_chunks,
         "top_k": args.top_k,
         "similarity_threshold": threshold,
+        "rerank": args.rerank,
+        "rerank_candidates": (args.rerank_candidates or config.RERANK_CANDIDATES) if args.rerank else None,
+        "rerank_threshold": (args.rerank_threshold if args.rerank_threshold is not None else config.RERANK_THRESHOLD) if args.rerank else None,
         "judge_model": (args.judge_model or config.OLLAMA_MODEL) if args.judge else None,
     }
     report = format_report(settings, retrieval, generation)

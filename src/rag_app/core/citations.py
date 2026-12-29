@@ -37,8 +37,9 @@ def build_citations(results: List[Dict], answer: Optional[str] = None) -> List[D
         List of dicts: id, source (filename), chunk_index, score, text snippet, cited
     """
     cited = set(extract_citation_ids(answer)) if answer else set()
-    return [
-        {
+    citations = []
+    for i, r in enumerate(results, start=1):
+        citation = {
             "id": i,
             "source": os.path.basename(r["source"]),
             "chunk_index": r["chunk_index"],
@@ -46,5 +47,7 @@ def build_citations(results: List[Dict], answer: Optional[str] = None) -> List[D
             "text": r["text"][:SNIPPET_LENGTH],
             "cited": i in cited,
         }
-        for i, r in enumerate(results, start=1)
-    ]
+        if "rerank_score" in r:
+            citation["rerank_score"] = round(r["rerank_score"], 4)
+        citations.append(citation)
+    return citations
