@@ -9,6 +9,7 @@ from typing import Dict, Iterator, List
 from .. import config
 from . import guardrails as guardrail_checks
 from . import observability
+from .gateway import BUDGET_ANSWER, LLMGateway, SemanticCache, TokenBudget, context_fingerprint, estimate_tokens
 from .observability import Trace
 from .citations import build_citations, strip_invalid_citations
 from .embedding_manager import EmbeddingManager
@@ -47,10 +48,25 @@ class RAGPipeline:
         self.ollama_model = ollama_model or config.OLLAMA_MODEL
         self.ollama_base_url = ollama_base_url or config.OLLAMA_BASE_URL
         
-        # Configure ollama client
-        self.client = ollama.Client(host=self.ollama_base_url)
+        # LLM gateway: Ollama client with fallback models and a daily token budget
+        self.budget = TokenBudget(config.GATEWAY_DAILY_TOKEN_BUDGET)
+        self.gateway = LLMGateway(
+            ollama.Client(host=self.ollama_base_url, timeout=config.GATEWAY_TIMEOUT_SECONDS),
+            self.ollama_model, config.GATEWAY_FALLBACK_MODELS, self.budget)
+        self.cache = SemanticCache(
+            config.CACHE_SIMILARITY_THRESHOLD, config.CACHE_TTL_SECONDS, config.CACHE_MAX_ENTRIES
+        ) if config.CACHE_ENABLED else None
         self.reranker = None  # loaded on first use
         logger.info(f"RAG Pipeline initialized with model: {self.ollama_model}")
+    
+    @property
+    def client(self):
+        """The underlying Ollama client (owned by the gateway)"""
+        return self.gateway.client
+    
+    @client.setter
+    def client(self, value):
+        self.gateway.client = value
     
     def _get_reranker(self) -> Reranker:
         if self.reranker is None:
@@ -60,7 +76,8 @@ class RAGPipeline:
     def retrieve_context(self, query: str, top_k: int = None,
                          similarity_threshold: float = None,
                          rerank: bool = None, rerank_candidates: int = None,
-                         rerank_threshold: float = None, trace: Trace = None) -> List[Dict]:
+                         rerank_threshold: float = None, trace: Trace = None,
+                         query_embedding=None) -> List[Dict]:
         """
         Retrieve relevant context for a query
         
@@ -73,6 +90,7 @@ class RAGPipeline:
             rerank_candidates: Candidates fetched before reranking (defaults to config)
             rerank_threshold: Minimum reranker relevance (0-1) to keep a chunk (defaults to config)
             trace: Request trace that records the embed, search and rerank timings
+            query_embedding: Precomputed embedding of the query (computed here if omitted)
             
         Returns:
             List of relevant documents scoring at or above the thresholds
@@ -85,8 +103,9 @@ class RAGPipeline:
         trace = trace or Trace()
         
         # Generate query embedding
-        with trace.span("embed"):
-            query_embedding = self.embedding_manager.generate_embedding(query)
+        if query_embedding is None:
+            with trace.span("embed"):
+                query_embedding = self.embedding_manager.generate_embedding(query)
         
         # Search in Milvus (fetch extra candidates when reranking)
         fetch_k = (rerank_candidates or config.RERANK_CANDIDATES) if rerank else top_k
@@ -169,19 +188,7 @@ Answer (cite sources like [1]):"""
         Yields:
             Content fragments as they are generated
         """
-        trace = trace or Trace()
-        with trace.span("generate"):
-            stream_response = self.client.chat(
-                model=self.ollama_model,
-                messages=self._messages(prompt),
-                options=self._llm_options(),
-                stream=True
-            )
-            for chunk in stream_response:
-                if 'message' in chunk and 'content' in chunk['message']:
-                    yield chunk['message']['content']
-                # Ollama reports token counts on the final chunk
-                trace.add_tokens(chunk.get('prompt_eval_count'), chunk.get('eval_count'))
+        yield from self.gateway.chat_stream(self._messages(prompt), self._llm_options(), trace or Trace())
     
     def generate_response(self, prompt: str, stream: bool = False, trace: Trace = None) -> str:
         """
@@ -207,14 +214,7 @@ Answer (cite sources like [1]):"""
             print()  # New line after streaming
             return response_text
         
-        with trace.span("generate"):
-            response = self.client.chat(
-                model=self.ollama_model,
-                messages=self._messages(prompt),
-                options=self._llm_options()
-            )
-        trace.add_tokens(response.get('prompt_eval_count'), response.get('eval_count'))
-        return response['message']['content']
+        return self.gateway.chat(self._messages(prompt), self._llm_options(), trace)
     
     def query(self, query: str, top_k: int = None, stream: bool = False,
               show_context: bool = False, guardrails: bool = None) -> Dict:
@@ -238,6 +238,11 @@ Answer (cite sources like [1]):"""
         if prepared["early_response"] is not None:
             # Blocked or nothing relevant retrieved: the LLM is not called
             raw_response = prepared["early_response"]
+            if stream:
+                print(raw_response)
+        elif prepared["cached_response"] is not None:
+            # Answer reused from the semantic cache: the LLM is not called
+            raw_response = prepared["cached_response"]
             if stream:
                 print(raw_response)
         else:
@@ -291,7 +296,7 @@ Answer (cite sources like [1]):"""
         if guardrails is None:
             guardrails = config.GUARDRAILS_ENABLED
         prepared = {"query": query, "results": [], "context": "", "prompt": "",
-                    "early_response": None, "events": []}
+                    "early_response": None, "cached_response": None, "cache_key": None, "events": []}
         
         if guardrails:
             with trace.span("input_check"):
@@ -309,7 +314,9 @@ Answer (cite sources like [1]):"""
                 return prepared
         
         logger.info("Retrieving relevant documents...")
-        results = self.retrieve_context(prepared["query"], top_k, trace=trace)
+        with trace.span("embed"):
+            query_embedding = self.embedding_manager.generate_embedding(prepared["query"])
+        results = self.retrieve_context(prepared["query"], top_k, trace=trace, query_embedding=query_embedding)
         
         if guardrails:
             with trace.span("chunk_filter"):
@@ -321,10 +328,50 @@ Answer (cite sources like [1]):"""
                 prepared["early_response"] = guardrail_checks.NO_CONTEXT_ANSWER
         logger.info(f"Retrieved {len(results)} documents")
         
+        results = self._fit_context_budget(results, prepared["events"])
         prepared["results"] = results
         prepared["context"] = self.format_context(results)
         prepared["prompt"] = self.generate_prompt(prepared["query"], prepared["context"])
+        
+        if prepared["early_response"] is None:
+            self._check_cache_and_budget(prepared, query_embedding, trace)
         return prepared
+    
+    @staticmethod
+    def _fit_context_budget(results: List[Dict], events: List[Dict]) -> List[Dict]:
+        """Drop the lowest-ranked chunks that do not fit the context token budget (top chunk is always kept)"""
+        budget = config.GATEWAY_MAX_CONTEXT_TOKENS
+        if budget <= 0 or len(results) <= 1:
+            return results
+        kept, used = [], 0
+        for result in results:
+            used += estimate_tokens(result["text"])
+            if kept and used > budget:
+                break
+            kept.append(result)
+        if len(kept) < len(results):
+            events.append({"stage": "budget", "action": "trimmed", "reason": "context_budget",
+                           "detail": f"dropped {len(results) - len(kept)} of {len(results)} chunks"})
+        return kept
+    
+    def _check_cache_and_budget(self, prepared: Dict, query_embedding, trace: Trace) -> None:
+        """Serve the answer from the cache if possible; otherwise refuse when the daily budget is used up"""
+        results = prepared["results"]
+        if self.cache is not None and results:
+            fingerprint = context_fingerprint(results)
+            with trace.span("cache_lookup"):
+                entry = self.cache.get(query_embedding, fingerprint)
+            trace.set(cache="hit" if entry else "miss")
+            if entry:
+                prepared["cached_response"] = entry["response"]
+                trace.set(tokens_saved=entry["tokens"], cache_similarity=round(entry["score"], 4))
+                return
+            prepared["cache_key"] = (query_embedding, fingerprint)
+        
+        if self.budget.exhausted():
+            prepared["events"].append({"stage": "budget", "action": "blocked", "reason": "daily_token_budget",
+                                       "detail": f"{self.budget.used} of {self.budget.daily_limit} tokens used"})
+            prepared["early_response"] = BUDGET_ANSWER
     
     def finalize(self, prepared: Dict, raw_response: str, guardrails: bool = None) -> Dict:
         """
@@ -355,15 +402,21 @@ Answer (cite sources like [1]):"""
             logger.warning(f"Guardrail: {event}")
         
         trace = prepared["trace"]
+        outcome = observability.outcome_for(events, prepared["early_response"] is not None)
         trace.set(
-            outcome=observability.outcome_for(events, prepared["early_response"] is not None),
-            model=self.ollama_model,
+            outcome=outcome,
             query=prepared["query"][:observability.QUERY_LOG_CHARS],
             num_sources=len(results),
             removed_citations=len(removed_citations),
             guardrail_events=events,
         )
         observability.record(trace)
+        
+        # Cache fresh, unmodified answers from the primary model only
+        if (prepared["cache_key"] and prepared["early_response"] is None and prepared["cached_response"] is None
+                and outcome == "answered" and not trace.attrs.get("fallback")):
+            embedding, fingerprint = prepared["cache_key"]
+            self.cache.put(embedding, fingerprint, raw_response, trace.prompt_tokens + trace.completion_tokens)
         
         return {
             "query": prepared["query"],

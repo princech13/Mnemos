@@ -191,7 +191,11 @@ def build_pipeline(args):
         chunk_indices=[c.metadata["chunk_index"] for c in chunks],
     )
     milvus_manager.load_collection()
-    return RAGPipeline(embedding_manager, milvus_manager), len(chunks)
+    pipeline = RAGPipeline(embedding_manager, milvus_manager)
+    # Evals must measure the configured model on every question: no cached answers, no silent fallback
+    pipeline.cache = None
+    pipeline.gateway.fallback_models = []
+    return pipeline, len(chunks)
 
 
 def main():
