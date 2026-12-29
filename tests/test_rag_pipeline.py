@@ -11,7 +11,8 @@ from src.rag_app.core.rag_pipeline import RAGPipeline, SYSTEM_PROMPT
 
 
 @pytest.fixture
-def pipeline():
+def pipeline(monkeypatch):
+    monkeypatch.setattr(config, "RERANK_ENABLED", False)
     embedding_manager = MagicMock()
     embedding_manager.generate_embedding.return_value = np.zeros(4)
     milvus_manager = MagicMock()
@@ -30,10 +31,24 @@ def test_retrieve_context_filters_by_explicit_threshold(pipeline):
     assert [r["source"] for r in results] == ["a.md"]
 
 
-def test_retrieve_context_defaults_to_config_threshold(pipeline):
+def test_retrieve_context_reranks_candidates_and_trims_to_top_k(pipeline):
+    pipeline.reranker = MagicMock()
+    pipeline.reranker.rerank.return_value = [{"text": "close", "source": "a.md", "score": 0.8, "rerank_score": 0.9}]
+    results = pipeline.retrieve_context("q", top_k=2, similarity_threshold=0.2, rerank=True,
+                                        rerank_candidates=15, rerank_threshold=0.4)
+    # Milvus is asked for the candidate pool, not top_k
+    assert pipeline.milvus_manager.search.call_args.args[1] == 15
+    # Cosine floor is applied before reranking ("far" at 0.1 is dropped)
+    candidates = pipeline.reranker.rerank.call_args.args[1]
+    assert [c["text"] for c in candidates] == ["close", "borderline"]
+    assert pipeline.reranker.rerank.call_args.args[2:] == (2, 0.4)
+    assert results[0]["rerank_score"] == 0.9
+
+
+def test_retrieve_context_defaults_to_config_threshold(pipeline, monkeypatch):
+    monkeypatch.setattr(config, "SIMILARITY_THRESHOLD", 0.3)
     results = pipeline.retrieve_context("q", top_k=3)
-    assert all(r["score"] >= config.SIMILARITY_THRESHOLD for r in results)
-    assert "far" not in [r["text"] for r in results]
+    assert [r["text"] for r in results] == ["close", "borderline"]
 
 
 def test_generate_response_passes_config_options(pipeline):
@@ -78,6 +93,18 @@ def test_query_returns_chunk_level_citations(pipeline):
         (1, "a.md", 4, True),
         (2, "b.md", 1, False),
     ]
+
+
+def test_query_strips_invalid_citations_from_answer(pipeline):
+    pipeline.client.chat.return_value = {"message": {"content": "From the chunk [1] and nowhere [3]."}}
+    pipeline.milvus_manager.search.return_value = [
+        {"text": "close", "source": "/data/a.md", "chunk_index": 0, "score": 0.8},
+        {"text": "other", "source": "/data/b.md", "chunk_index": 0, "score": 0.7},
+    ]
+    result = pipeline.query("q", top_k=2)
+    assert result["response"] == "From the chunk [1] and nowhere."
+    assert result["removed_citations"] == [3]
+    assert [c["cited"] for c in result["citations"]] == [True, False]
 
 
 def test_generate_stream_yields_content(pipeline):

@@ -7,9 +7,10 @@ import sys
 import logging
 from typing import Dict, Iterator, List
 from .. import config
-from .citations import build_citations
+from .citations import build_citations, strip_invalid_citations
 from .embedding_manager import EmbeddingManager
 from .milvus_manager import MilvusManager
+from .reranker import Reranker
 
 # Configure logging to stderr
 logger = logging.getLogger(__name__)
@@ -45,32 +46,53 @@ class RAGPipeline:
         
         # Configure ollama client
         self.client = ollama.Client(host=self.ollama_base_url)
+        self.reranker = None  # loaded on first use
         logger.info(f"RAG Pipeline initialized with model: {self.ollama_model}")
     
+    def _get_reranker(self) -> Reranker:
+        if self.reranker is None:
+            self.reranker = Reranker()
+        return self.reranker
+    
     def retrieve_context(self, query: str, top_k: int = None,
-                         similarity_threshold: float = None) -> List[Dict]:
+                         similarity_threshold: float = None,
+                         rerank: bool = None, rerank_candidates: int = None,
+                         rerank_threshold: float = None) -> List[Dict]:
         """
         Retrieve relevant context for a query
         
         Args:
             query: User query
-            top_k: Number of documents to retrieve
-            similarity_threshold: Minimum score to keep a chunk
+            top_k: Number of documents to return
+            similarity_threshold: Minimum embedding (cosine) score to keep a chunk
                 (defaults to config.SIMILARITY_THRESHOLD)
+            rerank: Rerank candidates with a cross-encoder (defaults to config.RERANK_ENABLED)
+            rerank_candidates: Candidates fetched before reranking (defaults to config)
+            rerank_threshold: Minimum reranker relevance (0-1) to keep a chunk (defaults to config)
             
         Returns:
-            List of relevant documents scoring at or above the threshold
+            List of relevant documents scoring at or above the thresholds
         """
         if similarity_threshold is None:
             similarity_threshold = config.SIMILARITY_THRESHOLD
+        if rerank is None:
+            rerank = config.RERANK_ENABLED
+        top_k = top_k or config.TOP_K
         
         # Generate query embedding
         query_embedding = self.embedding_manager.generate_embedding(query)
         
-        # Search in Milvus
-        results = self.milvus_manager.search(query_embedding, top_k)
+        # Search in Milvus (fetch extra candidates when reranking)
+        fetch_k = (rerank_candidates or config.RERANK_CANDIDATES) if rerank else top_k
+        results = self.milvus_manager.search(query_embedding, fetch_k)
+        results = [r for r in results if r['score'] >= similarity_threshold]
         
-        return [r for r in results if r['score'] >= similarity_threshold]
+        if rerank:
+            if rerank_threshold is None:
+                rerank_threshold = config.RERANK_THRESHOLD
+            results = self._get_reranker().rerank(query, results, top_k, rerank_threshold)
+        
+        return results
     
     def format_context(self, results: List[Dict]) -> str:
         """
@@ -206,14 +228,20 @@ Answer (cite sources like [1]):"""
         
         # Generate response
         logger.info("Generating response...")
-        response = self.generate_response(prompt, stream)
+        raw_response = self.generate_response(prompt, stream)
+        
+        # Drop citation markers that point at chunks the model was never shown
+        response, removed_citations = strip_invalid_citations(raw_response, len(results))
+        if removed_citations:
+            logger.warning(f"Removed invalid citations from answer: {removed_citations}")
         
         result = {
             "query": query,
             "response": response,
             "num_sources": len(results),
             "sources": [r['source'] for r in results],
-            "citations": build_citations(results, response)
+            "citations": build_citations(results, response),
+            "removed_citations": removed_citations
         }
         
         if show_context:
