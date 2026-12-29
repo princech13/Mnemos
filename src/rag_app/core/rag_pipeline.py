@@ -8,6 +8,8 @@ import logging
 from typing import Dict, Iterator, List
 from .. import config
 from . import guardrails as guardrail_checks
+from . import observability
+from .observability import Trace
 from .citations import build_citations, strip_invalid_citations
 from .embedding_manager import EmbeddingManager
 from .milvus_manager import MilvusManager
@@ -58,7 +60,7 @@ class RAGPipeline:
     def retrieve_context(self, query: str, top_k: int = None,
                          similarity_threshold: float = None,
                          rerank: bool = None, rerank_candidates: int = None,
-                         rerank_threshold: float = None) -> List[Dict]:
+                         rerank_threshold: float = None, trace: Trace = None) -> List[Dict]:
         """
         Retrieve relevant context for a query
         
@@ -70,6 +72,7 @@ class RAGPipeline:
             rerank: Rerank candidates with a cross-encoder (defaults to config.RERANK_ENABLED)
             rerank_candidates: Candidates fetched before reranking (defaults to config)
             rerank_threshold: Minimum reranker relevance (0-1) to keep a chunk (defaults to config)
+            trace: Request trace that records the embed, search and rerank timings
             
         Returns:
             List of relevant documents scoring at or above the thresholds
@@ -79,19 +82,23 @@ class RAGPipeline:
         if rerank is None:
             rerank = config.RERANK_ENABLED
         top_k = top_k or config.TOP_K
+        trace = trace or Trace()
         
         # Generate query embedding
-        query_embedding = self.embedding_manager.generate_embedding(query)
+        with trace.span("embed"):
+            query_embedding = self.embedding_manager.generate_embedding(query)
         
         # Search in Milvus (fetch extra candidates when reranking)
         fetch_k = (rerank_candidates or config.RERANK_CANDIDATES) if rerank else top_k
-        results = self.milvus_manager.search(query_embedding, fetch_k)
+        with trace.span("search"):
+            results = self.milvus_manager.search(query_embedding, fetch_k)
         results = [r for r in results if r['score'] >= similarity_threshold]
         
         if rerank:
             if rerank_threshold is None:
                 rerank_threshold = config.RERANK_THRESHOLD
-            results = self._get_reranker().rerank(query, results, top_k, rerank_threshold)
+            with trace.span("rerank"):
+                results = self._get_reranker().rerank(query, results, top_k, rerank_threshold)
         
         return results
     
@@ -151,33 +158,39 @@ Answer (cite sources like [1]):"""
             "num_predict": config.OLLAMA_MAX_TOKENS,
         }
     
-    def generate_stream(self, prompt: str) -> Iterator[str]:
+    def generate_stream(self, prompt: str, trace: Trace = None) -> Iterator[str]:
         """
         Stream response tokens from Ollama
         
         Args:
             prompt: Formatted prompt
+            trace: Request trace that records generation time and token counts
             
         Yields:
             Content fragments as they are generated
         """
-        stream_response = self.client.chat(
-            model=self.ollama_model,
-            messages=self._messages(prompt),
-            options=self._llm_options(),
-            stream=True
-        )
-        for chunk in stream_response:
-            if 'message' in chunk and 'content' in chunk['message']:
-                yield chunk['message']['content']
+        trace = trace or Trace()
+        with trace.span("generate"):
+            stream_response = self.client.chat(
+                model=self.ollama_model,
+                messages=self._messages(prompt),
+                options=self._llm_options(),
+                stream=True
+            )
+            for chunk in stream_response:
+                if 'message' in chunk and 'content' in chunk['message']:
+                    yield chunk['message']['content']
+                # Ollama reports token counts on the final chunk
+                trace.add_tokens(chunk.get('prompt_eval_count'), chunk.get('eval_count'))
     
-    def generate_response(self, prompt: str, stream: bool = False) -> str:
+    def generate_response(self, prompt: str, stream: bool = False, trace: Trace = None) -> str:
         """
         Generate response using Ollama
         
         Args:
             prompt: Formatted prompt
             stream: Whether to stream the response (printed to stdout)
+            trace: Request trace that records generation time and token counts
             
         Returns:
             Generated response
@@ -185,19 +198,22 @@ Answer (cite sources like [1]):"""
         Raises:
             Exception: if the LLM call fails (errors are not returned as answers)
         """
+        trace = trace or Trace()
         if stream:
             response_text = ""
-            for content in self.generate_stream(prompt):
+            for content in self.generate_stream(prompt, trace):
                 print(content, end='', flush=True)
                 response_text += content
             print()  # New line after streaming
             return response_text
         
-        response = self.client.chat(
-            model=self.ollama_model,
-            messages=self._messages(prompt),
-            options=self._llm_options()
-        )
+        with trace.span("generate"):
+            response = self.client.chat(
+                model=self.ollama_model,
+                messages=self._messages(prompt),
+                options=self._llm_options()
+            )
+        trace.add_tokens(response.get('prompt_eval_count'), response.get('eval_count'))
         return response['message']['content']
     
     def query(self, query: str, top_k: int = None, stream: bool = False,
@@ -226,7 +242,11 @@ Answer (cite sources like [1]):"""
                 print(raw_response)
         else:
             logger.info("Generating response...")
-            raw_response = self.generate_response(prepared["prompt"], stream)
+            try:
+                raw_response = self.generate_response(prepared["prompt"], stream, prepared["trace"])
+            except Exception as e:
+                self.fail(prepared, e)
+                raise
         
         result = self.finalize(prepared, raw_response, guardrails)
         
@@ -236,7 +256,8 @@ Answer (cite sources like [1]):"""
         
         return result
     
-    def prepare(self, query: str, top_k: int = None, guardrails: bool = None) -> Dict:
+    def prepare(self, query: str, top_k: int = None, guardrails: bool = None,
+                endpoint: str = "query") -> Dict:
         """
         Run input checks, retrieval and prompt construction.
         
@@ -244,23 +265,42 @@ Answer (cite sources like [1]):"""
             query: User query
             top_k: Number of documents to retrieve
             guardrails: Apply guardrails (defaults to config.GUARDRAILS_ENABLED)
+            endpoint: Label for the request trace and metrics
             
         Returns:
             Dict with the effective query (PII redacted), results, context, prompt,
-            guardrail events, and early_response (set when the LLM must not be called)
+            guardrail events, early_response (set when the LLM must not be called)
+            and the request trace
         """
+        trace = Trace(endpoint)
+        try:
+            prepared = self._prepare(query, top_k, guardrails, trace)
+        except Exception as e:
+            self.fail({"trace": trace}, e)
+            raise
+        prepared["trace"] = trace
+        return prepared
+    
+    def fail(self, prepared: Dict, error: Exception) -> None:
+        """Record a request that ended in an error"""
+        trace = prepared["trace"]
+        trace.set(outcome="error", error=f"{type(error).__name__}: {error}"[:300])
+        observability.record(trace)
+    
+    def _prepare(self, query: str, top_k: int, guardrails: bool, trace: Trace) -> Dict:
         if guardrails is None:
             guardrails = config.GUARDRAILS_ENABLED
         prepared = {"query": query, "results": [], "context": "", "prompt": "",
                     "early_response": None, "events": []}
         
         if guardrails:
-            check = guardrail_checks.check_input(
-                query,
-                max_chars=config.GUARDRAILS_MAX_QUERY_CHARS,
-                block_injection=config.GUARDRAILS_BLOCK_INJECTION,
-                redact=config.GUARDRAILS_REDACT_PII,
-            )
+            with trace.span("input_check"):
+                check = guardrail_checks.check_input(
+                    query,
+                    max_chars=config.GUARDRAILS_MAX_QUERY_CHARS,
+                    block_injection=config.GUARDRAILS_BLOCK_INJECTION,
+                    redact=config.GUARDRAILS_REDACT_PII,
+                )
             prepared["query"] = check.query
             prepared["events"].extend(check.events)
             if check.blocked:
@@ -269,10 +309,11 @@ Answer (cite sources like [1]):"""
                 return prepared
         
         logger.info("Retrieving relevant documents...")
-        results = self.retrieve_context(prepared["query"], top_k)
+        results = self.retrieve_context(prepared["query"], top_k, trace=trace)
         
         if guardrails:
-            results, events = guardrail_checks.filter_injected_chunks(results)
+            with trace.span("chunk_filter"):
+                results, events = guardrail_checks.filter_injected_chunks(results)
             prepared["events"].extend(events)
             if not results:
                 prepared["events"].append({"stage": "retrieval", "action": "refused",
@@ -312,6 +353,17 @@ Answer (cite sources like [1]):"""
         
         for event in events:
             logger.warning(f"Guardrail: {event}")
+        
+        trace = prepared["trace"]
+        trace.set(
+            outcome=observability.outcome_for(events, prepared["early_response"] is not None),
+            model=self.ollama_model,
+            query=prepared["query"][:observability.QUERY_LOG_CHARS],
+            num_sources=len(results),
+            removed_citations=len(removed_citations),
+            guardrail_events=events,
+        )
+        observability.record(trace)
         
         return {
             "query": prepared["query"],
