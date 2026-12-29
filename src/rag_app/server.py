@@ -5,7 +5,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import iterate_in_threadpool
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import Dict, List, Optional
 import os
 import shutil
 from pathlib import Path
@@ -13,7 +13,6 @@ import asyncio
 import json
 
 from .config_loader import get_config
-from .core.citations import build_citations, strip_invalid_citations
 from .core.document_processor import DocumentProcessor
 from .core.embedding_manager import EmbeddingManager
 from .core.milvus_manager import MilvusManager
@@ -61,6 +60,7 @@ class QueryResponse(BaseModel):
     num_sources: int
     citations: List[Citation]
     removed_citations: List[int] = []
+    guardrail_events: List[Dict[str, str]] = []
 
 
 class IngestRequest(BaseModel):
@@ -228,7 +228,8 @@ async def query(request: QueryRequest):
             sources=result['sources'],
             num_sources=result['num_sources'],
             citations=result['citations'],
-            removed_citations=result['removed_citations']
+            removed_citations=result['removed_citations'],
+            guardrail_events=result['guardrail_events']
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -243,26 +244,35 @@ async def query_stream(request: QueryRequest):
     
     async def generate():
         try:
-            # Retrieve context
-            results = rag_pipeline.retrieve_context(
+            # Input checks, retrieval and prompt construction
+            prepared = rag_pipeline.prepare(
                 request.question,
                 request.top_k or config.retrieval['top_k']
             )
-            context = rag_pipeline.format_context(results)
-            prompt = rag_pipeline.generate_prompt(request.question, context)
             
-            # Stream response (blocking Ollama iterator runs in a worker thread)
-            answer = ""
-            async for content in iterate_in_threadpool(rag_pipeline.generate_stream(prompt)):
-                answer += content
-                yield f"data: {json.dumps({'content': content})}\n\n"
+            if prepared["early_response"] is not None:
+                # Blocked or nothing relevant: the LLM is not called
+                answer = prepared["early_response"]
+                yield f"data: {json.dumps({'content': answer})}\n\n"
+            else:
+                # Stream response (blocking Ollama iterator runs in a worker thread)
+                answer = ""
+                async for content in iterate_in_threadpool(rag_pipeline.generate_stream(prepared["prompt"])):
+                    answer += content
+                    yield f"data: {json.dumps({'content': content})}\n\n"
             
-            # Send sources and citations at the end
-            sources = [r['source'] for r in results]
-            # Streamed text cannot be edited afterwards, so report invalid markers instead
-            answer, removed = strip_invalid_citations(answer, len(results))
-            citations = build_citations(results, answer)
-            yield f"data: {json.dumps({'sources': sources, 'citations': citations, 'removed_citations': removed, 'clean_answer': answer, 'done': True})}\n\n"
+            # Streamed text cannot be edited afterwards, so the final event carries
+            # the checked answer plus citation and guardrail details.
+            result = rag_pipeline.finalize(prepared, answer)
+            final = {
+                'sources': result['sources'],
+                'citations': result['citations'],
+                'removed_citations': result['removed_citations'],
+                'guardrail_events': result['guardrail_events'],
+                'clean_answer': result['response'],
+                'done': True,
+            }
+            yield f"data: {json.dumps(final)}\n\n"
             
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"

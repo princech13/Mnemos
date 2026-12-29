@@ -7,6 +7,7 @@ import sys
 import logging
 from typing import Dict, Iterator, List
 from .. import config
+from . import guardrails as guardrail_checks
 from .citations import build_citations, strip_invalid_citations
 from .embedding_manager import EmbeddingManager
 from .milvus_manager import MilvusManager
@@ -200,7 +201,7 @@ Answer (cite sources like [1]):"""
         return response['message']['content']
     
     def query(self, query: str, top_k: int = None, stream: bool = False,
-              show_context: bool = False) -> Dict:
+              show_context: bool = False, guardrails: bool = None) -> Dict:
         """
         Process a query through the RAG pipeline
         
@@ -209,46 +210,118 @@ Answer (cite sources like [1]):"""
             top_k: Number of documents to retrieve
             stream: Whether to stream the response
             show_context: Whether to include context in the result
+            guardrails: Apply guardrails (defaults to config.GUARDRAILS_ENABLED)
             
         Returns:
             Dictionary with response and metadata
         """
         logger.info(f"Processing query: {query}")
         
-        # Retrieve context
+        prepared = self.prepare(query, top_k, guardrails)
+        
+        if prepared["early_response"] is not None:
+            # Blocked or nothing relevant retrieved: the LLM is not called
+            raw_response = prepared["early_response"]
+            if stream:
+                print(raw_response)
+        else:
+            logger.info("Generating response...")
+            raw_response = self.generate_response(prepared["prompt"], stream)
+        
+        result = self.finalize(prepared, raw_response, guardrails)
+        
+        if show_context:
+            result["context"] = prepared["context"]
+            result["retrieved_documents"] = prepared["results"]
+        
+        return result
+    
+    def prepare(self, query: str, top_k: int = None, guardrails: bool = None) -> Dict:
+        """
+        Run input checks, retrieval and prompt construction.
+        
+        Args:
+            query: User query
+            top_k: Number of documents to retrieve
+            guardrails: Apply guardrails (defaults to config.GUARDRAILS_ENABLED)
+            
+        Returns:
+            Dict with the effective query (PII redacted), results, context, prompt,
+            guardrail events, and early_response (set when the LLM must not be called)
+        """
+        if guardrails is None:
+            guardrails = config.GUARDRAILS_ENABLED
+        prepared = {"query": query, "results": [], "context": "", "prompt": "",
+                    "early_response": None, "events": []}
+        
+        if guardrails:
+            check = guardrail_checks.check_input(
+                query,
+                max_chars=config.GUARDRAILS_MAX_QUERY_CHARS,
+                block_injection=config.GUARDRAILS_BLOCK_INJECTION,
+                redact=config.GUARDRAILS_REDACT_PII,
+            )
+            prepared["query"] = check.query
+            prepared["events"].extend(check.events)
+            if check.blocked:
+                prepared["early_response"] = guardrail_checks.REFUSAL_ANSWER
+                prepared["query"] = ""  # do not echo a blocked query back
+                return prepared
+        
         logger.info("Retrieving relevant documents...")
-        results = self.retrieve_context(query, top_k)
+        results = self.retrieve_context(prepared["query"], top_k)
+        
+        if guardrails:
+            results, events = guardrail_checks.filter_injected_chunks(results)
+            prepared["events"].extend(events)
+            if not results:
+                prepared["events"].append({"stage": "retrieval", "action": "refused",
+                                           "reason": "no_relevant_context", "detail": ""})
+                prepared["early_response"] = guardrail_checks.NO_CONTEXT_ANSWER
         logger.info(f"Retrieved {len(results)} documents")
         
-        # Format context
-        context = self.format_context(results)
+        prepared["results"] = results
+        prepared["context"] = self.format_context(results)
+        prepared["prompt"] = self.generate_prompt(prepared["query"], prepared["context"])
+        return prepared
+    
+    def finalize(self, prepared: Dict, raw_response: str, guardrails: bool = None) -> Dict:
+        """
+        Check the generated answer and build the result dictionary.
         
-        # Generate prompt
-        prompt = self.generate_prompt(query, context)
+        Args:
+            prepared: Output of prepare()
+            raw_response: Text produced by the LLM (or the early response)
+            guardrails: Apply guardrails (defaults to config.GUARDRAILS_ENABLED)
+        """
+        if guardrails is None:
+            guardrails = config.GUARDRAILS_ENABLED
+        events = list(prepared["events"])
+        results = prepared["results"]
         
-        # Generate response
-        logger.info("Generating response...")
-        raw_response = self.generate_response(prompt, stream)
+        response = raw_response
+        if guardrails and prepared["early_response"] is None:
+            response, output_events = guardrail_checks.check_output(
+                response, SYSTEM_PROMPT, redact=config.GUARDRAILS_REDACT_PII)
+            events.extend(output_events)
         
         # Drop citation markers that point at chunks the model was never shown
-        response, removed_citations = strip_invalid_citations(raw_response, len(results))
+        response, removed_citations = strip_invalid_citations(response, len(results))
         if removed_citations:
             logger.warning(f"Removed invalid citations from answer: {removed_citations}")
         
-        result = {
-            "query": query,
+        for event in events:
+            logger.warning(f"Guardrail: {event}")
+        
+        return {
+            "query": prepared["query"],
             "response": response,
             "num_sources": len(results),
             "sources": [r['source'] for r in results],
             "citations": build_citations(results, response),
-            "removed_citations": removed_citations
+            "removed_citations": removed_citations,
+            "guardrail_events": events,
         }
-        
-        if show_context:
-            result["context"] = context
-            result["retrieved_documents"] = results
-        
-        return result
     
     def chat(self, stream: bool = True):
         """

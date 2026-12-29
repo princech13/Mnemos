@@ -38,6 +38,16 @@ rerank_candidates = 20
 # Minimum reranker relevance (0-1) for a chunk to be kept; 0 keeps all top_k.
 rerank_threshold = 0.3
 
+[guardrails]
+# Input: block prompt injection and over-long queries, redact PII.
+# Retrieval: drop chunks containing injected instructions; answer "I don't know"
+# without calling the LLM when nothing relevant was retrieved.
+# Output: block system-prompt leaks, redact PII.
+enabled = true
+max_query_chars = 1000
+block_injection = true
+redact_pii = true
+
 [server]
 host = "0.0.0.0"
 port = 8000

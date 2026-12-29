@@ -35,6 +35,13 @@ RERANK_MODEL = _cfg.retrieval.get('rerank_model', 'cross-encoder/ms-marco-MiniLM
 RERANK_CANDIDATES = _cfg.retrieval.get('rerank_candidates', 20)
 RERANK_THRESHOLD = _cfg.retrieval.get('rerank_threshold', 0.0)
 
+# Guardrails Configuration
+_guardrails = _cfg.get_section('guardrails')
+GUARDRAILS_ENABLED = _guardrails.get('enabled', True)
+GUARDRAILS_MAX_QUERY_CHARS = _guardrails.get('max_query_chars', 1000)
+GUARDRAILS_BLOCK_INJECTION = _guardrails.get('block_injection', True)
+GUARDRAILS_REDACT_PII = _guardrails.get('redact_pii', True)
+
 # Application Settings
 DATA_DIR = _cfg.paths['data_dir']
 
