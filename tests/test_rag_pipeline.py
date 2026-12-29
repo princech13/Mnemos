@@ -1,0 +1,87 @@
+"""
+Unit tests for RAGPipeline behaviour (embedding, Milvus and Ollama are mocked)
+"""
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+from src.rag_app import config
+from src.rag_app.core.rag_pipeline import RAGPipeline, SYSTEM_PROMPT
+
+
+@pytest.fixture
+def pipeline():
+    embedding_manager = MagicMock()
+    embedding_manager.generate_embedding.return_value = np.zeros(4)
+    milvus_manager = MagicMock()
+    milvus_manager.search.return_value = [
+        {"text": "close", "source": "a.md", "score": 0.8},
+        {"text": "borderline", "source": "b.md", "score": 0.3},
+        {"text": "far", "source": "c.md", "score": 0.1},
+    ]
+    rag = RAGPipeline(embedding_manager, milvus_manager)
+    rag.client = MagicMock()
+    return rag
+
+
+def test_retrieve_context_filters_by_explicit_threshold(pipeline):
+    results = pipeline.retrieve_context("q", top_k=3, similarity_threshold=0.5)
+    assert [r["source"] for r in results] == ["a.md"]
+
+
+def test_retrieve_context_defaults_to_config_threshold(pipeline):
+    results = pipeline.retrieve_context("q", top_k=3)
+    assert all(r["score"] >= config.SIMILARITY_THRESHOLD for r in results)
+    assert "far" not in [r["text"] for r in results]
+
+
+def test_generate_response_passes_config_options(pipeline):
+    pipeline.client.chat.return_value = {"message": {"content": "hi"}}
+    assert pipeline.generate_response("prompt") == "hi"
+    options = pipeline.client.chat.call_args.kwargs["options"]
+    assert options == {"temperature": config.OLLAMA_TEMPERATURE, "num_predict": config.OLLAMA_MAX_TOKENS}
+
+
+def test_generate_response_raises_instead_of_returning_error_text(pipeline):
+    pipeline.client.chat.side_effect = RuntimeError("ollama down")
+    with pytest.raises(RuntimeError):
+        pipeline.generate_response("prompt")
+
+
+def test_format_context_numbers_chunks_with_filename_and_chunk(pipeline):
+    context = pipeline.format_context([
+        {"text": "hello", "source": "/data/a.md", "chunk_index": 2, "score": 0.9},
+        {"text": "world", "source": "/data/b.md", "chunk_index": 0, "score": 0.8},
+    ])
+    assert "[1] (source: a.md, chunk 2)\nhello" in context
+    assert "[2] (source: b.md, chunk 0)\nworld" in context
+
+
+def test_chat_sends_system_prompt_with_citation_rules(pipeline):
+    pipeline.client.chat.return_value = {"message": {"content": "hi"}}
+    pipeline.generate_response("the prompt")
+    messages = pipeline.client.chat.call_args.kwargs["messages"]
+    assert messages[0] == {"role": "system", "content": SYSTEM_PROMPT}
+    assert messages[1] == {"role": "user", "content": "the prompt"}
+    assert "cite" in SYSTEM_PROMPT.lower() and "I don't know" in SYSTEM_PROMPT
+
+
+def test_query_returns_chunk_level_citations(pipeline):
+    pipeline.client.chat.return_value = {"message": {"content": "Answer from the first chunk [1]."}}
+    pipeline.milvus_manager.search.return_value = [
+        {"text": "close", "source": "/data/a.md", "chunk_index": 4, "score": 0.8},
+        {"text": "also close", "source": "/data/b.md", "chunk_index": 1, "score": 0.6},
+    ]
+    result = pipeline.query("q", top_k=2)
+    assert [(c["id"], c["source"], c["chunk_index"], c["cited"]) for c in result["citations"]] == [
+        (1, "a.md", 4, True),
+        (2, "b.md", 1, False),
+    ]
+
+
+def test_generate_stream_yields_content(pipeline):
+    pipeline.client.chat.return_value = iter([
+        {"message": {"content": "a"}}, {"message": {"content": "b"}}, {"done": True},
+    ])
+    assert list(pipeline.generate_stream("prompt")) == ["a", "b"]

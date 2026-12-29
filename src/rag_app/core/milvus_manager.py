@@ -166,7 +166,9 @@ class MilvusManager:
                     "source": hit.entity.get("source"),
                     "chunk_index": hit.entity.get("chunk_index"),
                     "distance": hit.distance,
-                    "score": 1 / (1 + hit.distance)  # Convert distance to similarity score
+                    # Milvus L2 returns squared distance; embeddings are normalized,
+                    # so cosine similarity = 1 - d/2.
+                    "score": 1 - hit.distance / 2
                 })
         
         return formatted_results

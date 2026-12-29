@@ -41,8 +41,11 @@ def run_single_query(query: str, top_k: int = None, show_context: bool = False):
     print(f"\nQuery: {result['query']}")
     print(f"\nResponse:\n{result['response']}")
     print(f"\nSources ({result['num_sources']}):")
-    for source in set(result['sources']):
-        print(f"  - {source}")
+    for citation in result['citations']:
+        marker = "*" if citation['cited'] else " "
+        print(f"  {marker}[{citation['id']}] {citation['source']} "
+              f"(chunk {citation['chunk_index']}, score {citation['score']:.2f})")
+    print("  (* = cited in the answer)")
     
     if show_context and 'retrieved_documents' in result:
         print("\n" + "-"*60)

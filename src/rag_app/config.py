@@ -19,6 +19,8 @@ EMBEDDING_DIMENSION = _cfg.embedding['dimension']
 # Ollama Configuration
 OLLAMA_BASE_URL = _cfg.ollama['base_url']
 OLLAMA_MODEL = _cfg.ollama['model']
+OLLAMA_TEMPERATURE = _cfg.ollama['temperature']
+OLLAMA_MAX_TOKENS = _cfg.ollama['max_tokens']
 
 # Document Processing Configuration
 CHUNK_SIZE = _cfg.document_processing['chunk_size']
