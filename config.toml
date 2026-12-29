@@ -38,6 +38,11 @@ rerank_candidates = 20
 # Minimum reranker relevance (0-1) for a chunk to be kept; 0 keeps all top_k.
 rerank_threshold = 0.3
 
+[observability]
+# One JSON line per request (latency per stage, tokens, guardrail events, outcome).
+# Prometheus metrics are always exposed at GET /metrics. Set trace_file = "" to disable the log.
+trace_file = "logs/traces.jsonl"
+
 [guardrails]
 # Input: block prompt injection and over-long queries, redact PII.
 # Retrieval: drop chunks containing injected instructions; answer "I don't know"

@@ -42,6 +42,10 @@ GUARDRAILS_MAX_QUERY_CHARS = _guardrails.get('max_query_chars', 1000)
 GUARDRAILS_BLOCK_INJECTION = _guardrails.get('block_injection', True)
 GUARDRAILS_REDACT_PII = _guardrails.get('redact_pii', True)
 
+# Observability Configuration
+_observability = _cfg.get_section('observability')
+OBSERVABILITY_TRACE_FILE = _observability.get('trace_file', 'logs/traces.jsonl')
+
 # Application Settings
 DATA_DIR = _cfg.paths['data_dir']
 

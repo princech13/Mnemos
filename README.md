@@ -223,6 +223,18 @@ print(result['response'])
 
 ```
 
+## 📈 Observability
+
+Every request gets a trace with the latency of each stage (`input_check`, `embed`, `search`, `rerank`, `chunk_filter`, `generate`), prompt and completion tokens as reported by Ollama, guardrail events and an outcome (`answered`, `blocked`, `no_context` or `error`).
+
+- **Trace log:** one JSON line per request in `logs/traces.jsonl` (set `[observability] trace_file = ""` to turn it off). The logged query is the guardrail-redacted text, truncated to 200 characters; blocked queries are not logged.
+- **Metrics:** `GET /metrics` serves Prometheus text: `rag_requests_total{endpoint,outcome}`, `rag_request_seconds`, `rag_stage_seconds{stage}`, `rag_llm_tokens_total{type}` and `rag_guardrail_events_total{stage,action,reason}`.
+
+Example trace for a warm request on a laptop (llama3 via Ollama): 2.6 s in total, of which `generate` was 2.5 s, `rerank` 45 ms, `embed` 43 ms and `search` 13 ms. The first request after startup was slower (8.6 s) because the reranker and the LLM were loading.
+
+Limits: metrics live in the server process and reset on restart; there is no cost estimate (local models); a streaming request whose client disconnects early is not recorded.
+
+
 ## 🧪 Testing
 
 ```bash

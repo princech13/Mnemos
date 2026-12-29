@@ -1,7 +1,7 @@
 """
 FastAPI server for RAG application
 """
-from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks
+from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Response
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import iterate_in_threadpool
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ from .config_loader import get_config
 from .core.document_processor import DocumentProcessor
 from .core.embedding_manager import EmbeddingManager
 from .core.milvus_manager import MilvusManager
+from .core import observability
 from .core.rag_pipeline import RAGPipeline
 
 
@@ -164,6 +165,12 @@ async def health_check():
     return {"status": "healthy"}
 
 
+@app.get("/metrics")
+async def metrics():
+    """Prometheus metrics (request outcomes, stage latency, tokens, guardrail events)"""
+    return Response(content=observability.render_metrics(), media_type=observability.METRICS_CONTENT_TYPE)
+
+
 # Status endpoint
 @app.get("/status", response_model=StatusResponse)
 async def get_status():
@@ -243,11 +250,13 @@ async def query_stream(request: QueryRequest):
         raise HTTPException(status_code=503, detail="RAG pipeline not initialized")
     
     async def generate():
+        prepared = None
         try:
             # Input checks, retrieval and prompt construction
             prepared = rag_pipeline.prepare(
                 request.question,
-                request.top_k or config.retrieval['top_k']
+                request.top_k or config.retrieval['top_k'],
+                endpoint="query_stream"
             )
             
             if prepared["early_response"] is not None:
@@ -257,7 +266,8 @@ async def query_stream(request: QueryRequest):
             else:
                 # Stream response (blocking Ollama iterator runs in a worker thread)
                 answer = ""
-                async for content in iterate_in_threadpool(rag_pipeline.generate_stream(prepared["prompt"])):
+                async for content in iterate_in_threadpool(
+                        rag_pipeline.generate_stream(prepared["prompt"], prepared.get("trace"))):
                     answer += content
                     yield f"data: {json.dumps({'content': content})}\n\n"
             
@@ -275,6 +285,8 @@ async def query_stream(request: QueryRequest):
             yield f"data: {json.dumps(final)}\n\n"
             
         except Exception as e:
+            if prepared is not None:
+                rag_pipeline.fail(prepared, e)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
     
     return StreamingResponse(generate(), media_type="text/event-stream")

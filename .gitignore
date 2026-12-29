@@ -60,3 +60,4 @@ volumes/
 models/
 # Eval run outputs
 evals/results/
+logs/
