@@ -3,7 +3,7 @@ Citation helpers: build chunk-level citations and parse [n] markers from answers
 """
 import os
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 # Matches [1], [2] and also [1, 2] style markers
 _CITATION_PATTERN = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
@@ -22,6 +22,43 @@ def extract_citation_ids(answer: str) -> List[int]:
 def invalid_citation_ids(answer: str, num_chunks: int) -> List[int]:
     """Citation numbers in the answer that do not match a retrieved chunk"""
     return [i for i in extract_citation_ids(answer) if i < 1 or i > num_chunks]
+
+
+def strip_invalid_citations(answer: str, num_chunks: int) -> Tuple[str, List[int]]:
+    """
+    Remove citation markers that do not match a retrieved chunk.
+
+    Valid numbers inside a group are kept ("[1, 4]" with 2 chunks becomes "[1]");
+    a group with no valid numbers is removed and the surrounding spacing tidied.
+
+    Special case: when exactly one chunk was shown, any citation can only refer to
+    it, so invalid markers are re-pointed to [1] instead of being removed.
+
+    Args:
+        answer: Generated answer
+        num_chunks: Number of chunks shown to the model (valid ids are 1..num_chunks)
+
+    Returns:
+        (cleaned answer, sorted list of removed ids)
+    """
+    removed = invalid_citation_ids(answer, num_chunks)
+    if not removed:
+        return answer, []
+
+    def replace(match: re.Match) -> str:
+        ids = [int(part) for part in match.group(1).split(",")]
+        valid = [i for i in ids if 1 <= i <= num_chunks]
+        if not valid and num_chunks == 1:
+            return "[1]"
+        return f"[{', '.join(str(i) for i in valid)}]" if valid else ""
+
+    cleaned = _CITATION_PATTERN.sub(replace, answer)
+    if num_chunks == 1:
+        cleaned = re.sub(r"(\[1\])(?:\s*\[1\])+", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
+    return cleaned.strip(), removed
 
 
 def build_citations(results: List[Dict], answer: Optional[str] = None) -> List[Dict]:

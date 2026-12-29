@@ -7,7 +7,7 @@ import sys
 import logging
 from typing import Dict, Iterator, List
 from .. import config
-from .citations import build_citations
+from .citations import build_citations, strip_invalid_citations
 from .embedding_manager import EmbeddingManager
 from .milvus_manager import MilvusManager
 from .reranker import Reranker
@@ -228,14 +228,20 @@ Answer (cite sources like [1]):"""
         
         # Generate response
         logger.info("Generating response...")
-        response = self.generate_response(prompt, stream)
+        raw_response = self.generate_response(prompt, stream)
+        
+        # Drop citation markers that point at chunks the model was never shown
+        response, removed_citations = strip_invalid_citations(raw_response, len(results))
+        if removed_citations:
+            logger.warning(f"Removed invalid citations from answer: {removed_citations}")
         
         result = {
             "query": query,
             "response": response,
             "num_sources": len(results),
             "sources": [r['source'] for r in results],
-            "citations": build_citations(results, response)
+            "citations": build_citations(results, response),
+            "removed_citations": removed_citations
         }
         
         if show_context:

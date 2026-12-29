@@ -95,6 +95,18 @@ def test_query_returns_chunk_level_citations(pipeline):
     ]
 
 
+def test_query_strips_invalid_citations_from_answer(pipeline):
+    pipeline.client.chat.return_value = {"message": {"content": "From the chunk [1] and nowhere [3]."}}
+    pipeline.milvus_manager.search.return_value = [
+        {"text": "close", "source": "/data/a.md", "chunk_index": 0, "score": 0.8},
+        {"text": "other", "source": "/data/b.md", "chunk_index": 0, "score": 0.7},
+    ]
+    result = pipeline.query("q", top_k=2)
+    assert result["response"] == "From the chunk [1] and nowhere."
+    assert result["removed_citations"] == [3]
+    assert [c["cited"] for c in result["citations"]] == [True, False]
+
+
 def test_generate_stream_yields_content(pipeline):
     pipeline.client.chat.return_value = iter([
         {"message": {"content": "a"}}, {"message": {"content": "b"}}, {"done": True},

@@ -13,7 +13,7 @@ import asyncio
 import json
 
 from .config_loader import get_config
-from .core.citations import build_citations
+from .core.citations import build_citations, strip_invalid_citations
 from .core.document_processor import DocumentProcessor
 from .core.embedding_manager import EmbeddingManager
 from .core.milvus_manager import MilvusManager
@@ -60,6 +60,7 @@ class QueryResponse(BaseModel):
     sources: List[str]
     num_sources: int
     citations: List[Citation]
+    removed_citations: List[int] = []
 
 
 class IngestRequest(BaseModel):
@@ -226,7 +227,8 @@ async def query(request: QueryRequest):
             answer=result['response'],
             sources=result['sources'],
             num_sources=result['num_sources'],
-            citations=result['citations']
+            citations=result['citations'],
+            removed_citations=result['removed_citations']
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -257,8 +259,10 @@ async def query_stream(request: QueryRequest):
             
             # Send sources and citations at the end
             sources = [r['source'] for r in results]
+            # Streamed text cannot be edited afterwards, so report invalid markers instead
+            answer, removed = strip_invalid_citations(answer, len(results))
             citations = build_citations(results, answer)
-            yield f"data: {json.dumps({'sources': sources, 'citations': citations, 'done': True})}\n\n"
+            yield f"data: {json.dumps({'sources': sources, 'citations': citations, 'removed_citations': removed, 'clean_answer': answer, 'done': True})}\n\n"
             
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"

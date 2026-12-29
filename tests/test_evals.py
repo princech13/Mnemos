@@ -108,6 +108,23 @@ def test_citation_ok_flags_invalid_and_missing_citations():
     summary = evaluate_generation(cases, rows, lambda q: (answers[q], "ctx", 3), AlwaysJudge())
     assert summary["citation_ok_answerable"] == 0.0
     assert summary["citation_ok_unanswerable"] == 0.0
+    assert summary["invalid_citation_rate"] == pytest.approx(1 / 3)
+    assert rows[0]["removed_citations"] == [9]
+    assert "[9]" not in rows[0]["answer"] and "[9]" in rows[0]["raw_answer"]
+
+
+def test_partially_invalid_citations_are_repaired_and_count_as_ok():
+    cases = [{"id": "a", "question": "a", "reference": "r", "expected_sources": ["a.md"], "answerable": True}]
+    rows = [{"answerable": True}]
+
+    class AlwaysJudge:
+        def score(self, *args):
+            return {"faithfulness": 5, "correctness": 5, "reasoning": ""}
+
+    summary = evaluate_generation(cases, rows, lambda q: ("Yes [1, 9].", "ctx", 2), AlwaysJudge())
+    assert rows[0]["answer"] == "Yes [1]."
+    assert summary["citation_ok_answerable"] == 1.0
+    assert summary["invalid_citation_rate"] == 1.0
 
 
 def test_dataset_is_consistent_with_corpus():

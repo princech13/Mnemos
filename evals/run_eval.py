@@ -97,14 +97,17 @@ def evaluate_generation(cases: List[Dict], rows: List[Dict], answer_fn: Callable
         Aggregate generation metrics
     """
     from evals.judge import UNANSWERABLE_REFERENCE
-    from rag_app.core.citations import extract_citation_ids, invalid_citation_ids
+    from rag_app.core.citations import extract_citation_ids, strip_invalid_citations
 
     # Two passes (generate all, then judge all) so Ollama loads each model once
     # instead of swapping the generator and judge models on every question.
+    # The judge and citation checks see the cleaned answer a user would get.
     contexts = []
     for i, (case, row) in enumerate(zip(cases, rows), start=1):
         print(f"[generate {i}/{len(cases)}] {case['id']}", flush=True)
-        row["answer"], context, num_chunks = answer_fn(case["question"])
+        raw_answer, context, num_chunks = answer_fn(case["question"])
+        row["raw_answer"] = raw_answer
+        row["answer"], row["removed_citations"] = strip_invalid_citations(raw_answer, num_chunks)
         row["num_context_chunks"] = num_chunks
         contexts.append(context)
 
@@ -114,15 +117,11 @@ def evaluate_generation(cases: List[Dict], rows: List[Dict], answer_fn: Callable
         row["judge"] = judge.score(case["question"], reference, context, row["answer"])
 
     for case, row in zip(cases, rows):
-        answer, num_chunks = row["answer"], row["num_context_chunks"]
-        cited = extract_citation_ids(answer)
+        cited = extract_citation_ids(row["answer"])
         row["cited_ids"] = cited
-        # Answerable: at least one citation and none pointing at a missing chunk.
+        # Answerable: at least one valid citation survives.
         # Unanswerable: no citations at all.
-        if case["answerable"]:
-            row["citation_ok"] = bool(cited) and not invalid_citation_ids(answer, num_chunks)
-        else:
-            row["citation_ok"] = not cited
+        row["citation_ok"] = bool(cited) if case["answerable"] else not cited
 
     judged = [r for r in rows if r.get("judge")]
     answerable = [r for r in judged if r["answerable"]]
@@ -133,6 +132,8 @@ def evaluate_generation(cases: List[Dict], rows: List[Dict], answer_fn: Callable
         "faithfulness": mean([r["judge"]["faithfulness"] for r in judged]),
         "correctness_answerable": mean([r["judge"]["correctness"] for r in answerable]),
         "correct_abstention": mean([r["judge"]["correctness"] for r in unanswerable]),
+        # Share of raw model answers that contained a citation to a missing chunk
+        "invalid_citation_rate": mean([1.0 if r["removed_citations"] else 0.0 for r in judged]),
         "citation_ok_answerable": mean([1.0 if r["citation_ok"] else 0.0 for r in answerable]),
         "citation_ok_unanswerable": mean([1.0 if r["citation_ok"] else 0.0 for r in unanswerable]),
     }
