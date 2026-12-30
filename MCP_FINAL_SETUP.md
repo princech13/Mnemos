@@ -49,7 +49,7 @@ Your MCP server is now completely set up and working with Claude Desktop!
 
 ```bash
 # Terminal 1: Start Milvus
-docker run -d --name milvus_standalone -p 19530:19530 -p 9091:9091 milvusdb/milvus:latest
+docker compose up -d milvus
 
 # Terminal 2: Start Ollama
 ollama serve

@@ -19,7 +19,7 @@ Your MCP server provides 6 powerful tools:
 
 Before using the MCP server, ensure you have:
 
-- ✅ Python 3.8+ installed
+- ✅ Python 3.11+ (tested on 3.13) installed
 - ✅ All dependencies installed (`pip install -r requirements.txt`)
 - ✅ Milvus running (for vector storage)
 - ✅ Ollama running with a model (e.g., llama3)
@@ -40,9 +40,7 @@ python -c "from src.rag_app.mcp_server import app; print('✅ MCP server ready')
 
 **Start Milvus:**
 ```bash
-docker run -d --name milvus_standalone \
-  -p 19530:19530 -p 9091:9091 \
-  milvusdb/milvus:latest
+docker compose up -d milvus
 ```
 
 **Start Ollama:**

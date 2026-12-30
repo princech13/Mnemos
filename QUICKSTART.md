@@ -5,7 +5,7 @@ Get your RAG application running in 5 minutes!
 ## Prerequisites
 
 - Docker Desktop installed and running
-- Python 3.8+ installed
+- Python 3.11+ (tested on 3.13) installed
 - 8GB RAM available
 
 ## Step 1: Start Milvus (30 seconds)
@@ -14,11 +14,11 @@ Get your RAG application running in 5 minutes!
 # Use the provided script
 ./scripts/start_milvus.sh
 
-# Or manually with docker-compose
-docker-compose up -d
+# Or manually
+docker compose up -d milvus
 ```
 
-Wait for the message: "✓ Services are healthy!"
+Wait for the message: "Milvus is healthy on localhost:19530"
 
 ## Step 2: Install Ollama (2 minutes)
 
@@ -122,7 +122,7 @@ See [docs/MILVUS_SETUP.md](docs/MILVUS_SETUP.md) for detailed troubleshooting.
 **Check if services are running:**
 ```bash
 # Check Milvus
-docker-compose ps
+docker compose ps
 
 # Check Ollama
 curl http://localhost:11434/api/tags
@@ -159,15 +159,16 @@ The default is `llama3`, but you can use other models:
 # Pull other models
 ollama pull mistral
 ollama pull codellama
-ollama pull llama2
+ollama pull gemma2:27b
 
-# Update .env file
-OLLAMA_MODEL=mistral
+# Then set the model in config.toml:
+#   [ollama]
+#   model = "mistral"
 ```
 
 Available models:
 - `llama3` (default, recommended)
-- `llama2` (older version)
+- `gemma2:27b` (larger, used as the eval judge)
 - `mistral` (fast and efficient)
 - `codellama` (for code-related queries)
 - `phi` (lightweight)
@@ -219,7 +220,7 @@ python main.py server --port 8080           # Custom port
 
 | Issue | Solution |
 |-------|----------|
-| Container exits | Use `docker-compose up -d` |
+| Container exits | Use `docker compose up -d milvus` |
 | Connection refused | Wait 30-60s for startup |
 | Out of memory | Increase Docker RAM to 8GB |
 | Port in use | Stop conflicting services |
@@ -229,7 +230,7 @@ python main.py server --port 8080           # Custom port
 ## Getting Help
 
 1. Check [docs/MILVUS_SETUP.md](docs/MILVUS_SETUP.md)
-2. View logs: `docker-compose logs standalone`
+2. View logs: `docker compose logs milvus`
 3. Check issues on GitHub
 
 ---

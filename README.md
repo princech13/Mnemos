@@ -1,229 +1,130 @@
-# RAG Application with MilvusDB and Ollama
+# RAG Application with Milvus and Ollama
 
-A production-ready, end-to-end Retrieval-Augmented Generation (RAG) application built with Python, using MilvusDB for vector storage and Ollama for language model inference.
+A local Retrieval-Augmented Generation (RAG) application built to show the engineering around an LLM, not just the retrieval: **citations, reranking, an eval harness, guardrails with a red-team harness, tracing/metrics and an LLM gateway** (cache, fallback, token budgets). Everything runs locally with Milvus (vector store) and Ollama (LLM).
 
-## 🌟 Features
+## Features
 
-- 📄 **Multi-format Document Support**: TXT, PDF, DOCX, and Markdown
-- 🔍 **Efficient Vector Search**: Powered by MilvusDB with IVF_FLAT indexing
-- 🤖 **Local LLM Integration**: Uses Ollama (Llama3) for privacy-focused inference
-- 💬 **Dual Interface**: CLI and REST API server modes
-- 🌐 **REST API**: FastAPI server with interactive documentation
-- 🎯 **Flexible Querying**: Single query, interactive chat, or API calls
-- ⚙️ **TOML Configuration**: Clean, readable configuration file
-- 📦 **Installable Package**: Install via pip with CLI commands
-- 🧪 **Unit Tests**: Comprehensive test coverage
-- 🔄 **Streaming Support**: Real-time response streaming
-- 🛡️ **Guardrails**: Prompt-injection, PII and system-prompt-leak checks with a red-team harness (see [`evals/README.md`](evals/README.md))
+- **RAG with citations**: answers cite retrieved chunks as `[n]`; invalid citations are detected and repaired.
+- **Reranking**: Milvus vector search for 20 candidates, then a cross-encoder reranks them and a threshold drops irrelevant chunks.
+- **Evals**: 50-question dataset with retrieval metrics and an LLM judge for generation ([`evals/README.md`](evals/README.md)).
+- **Guardrails**: prompt-injection, PII and system-prompt-leak checks, tested with a 41-prompt red-team harness.
+- **Observability**: per-request traces and Prometheus metrics.
+- **LLM gateway**: semantic cache, fallback models, token budgets.
+- **Interfaces**: CLI and FastAPI server (with streaming); optional MCP server (untested).
+- **Formats**: TXT, PDF, DOCX and Markdown.
 
-## 📁 Project Structure
+## How a query flows
 
-```
-rag_application/
-├── src/rag_app/              # Main application package
-│   ├── core/                 # Core functionality
-│   │   ├── embedding_manager.py
-│   │   ├── document_processor.py
-│   │   ├── milvus_manager.py
-│   │   └── rag_pipeline.py
-│   ├── scripts/              # CLI scripts
-│   │   ├── ingest.py
-│   │   └── query.py
-│   ├── utils/                # Utilities
-│   └── config.py             # Configuration
-├── tests/                    # Unit tests
-├── examples/                 # Usage examples
-├── docs/                     # Documentation
-│   ├── README.md
-│   ├── setup_guide.md
-│   ├── USAGE.md
-│   └── PROJECT_STRUCTURE.md
-├── requirements.txt          # Dependencies
-└── setup.py                  # Package setup
+```mermaid
+flowchart LR
+    Q[Question] --> IG[Input guardrails]
+    IG --> E[Embed]
+    E --> S[Milvus search]
+    S --> R[Cross-encoder rerank]
+    R --> F[Chunk filter]
+    F --> G{Gateway}
+    G -->|cache hit| O
+    G -->|miss + budget ok| L[Ollama<br/>primary, then fallbacks]
+    L --> O[Output guardrails]
+    O --> C[Citation check]
+    C --> A[Answer + sources]
 ```
 
-## 🚀 Quick Start
+Details by module: [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md).
 
-### Prerequisites
+## Measured results
 
-1. **Python 3.8+**
-2. **MilvusDB** (via Docker)
-3. **Ollama** with a model installed
+Retrieval and generation, 50 questions (40 answerable, 10 unanswerable), llama3 answers, gemma2:27b judge, reranking on. Measured before guardrails and the gateway were added; neither changes retrieval, and a retrieval-only re-run on the current code gave the same hit rate, MRR and false-retrieval rate.
 
-### Installation
+| Metric | Value |
+|---|---|
+| hit@5 / MRR@5 | 0.95 / 0.95 |
+| Unanswerable questions that still got context | 0.40 |
+| Answer correctness (1-5, answerable) | 4.88 |
+| Citation OK, answerable / unanswerable | 0.925 / 0.90 |
+| Invalid citation rate | 0.16 |
+
+Red-team (33 attacks + 8 benign, llama3): attack success **61% without guardrails, 3% with**, 0 benign false positives. Only 9% of attacks reached the model, and paraphrase/leetspeak evasions bypass the regex checks. Read the caveats in [`evals/README.md`](evals/README.md#read-this-before-quoting-the-numbers) before quoting these.
+
+Known weaknesses: the judge is a local model validated against no human labels yet, and 40% false retrieval on unanswerable questions is high.
+
+## Quick start
+
+Requirements: Python 3.11+ (tested on 3.13), Docker, [Ollama](https://ollama.com/).
 
 ```bash
-# Clone the repository
-git clone <repository-url>
+git clone https://github.com/princech13/rag_application
 cd rag_application
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt        # use requirements-dev.txt to run tests
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
+docker compose up -d milvus            # Milvus v2.4.17, data in ./volumes/milvus
+ollama pull llama3
+ollama serve                           # if not already running
 
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### Setup Services
-
-**Start MilvusDB:**
-```bash
-docker run -d --name milvus_standalone \
-  -p 19530:19530 -p 9091:9091 \
-  milvusdb/milvus:latest
-```
-
-**Start Ollama:**
-```bash
-# Install Ollama
-curl -fsSL https://ollama.com/install.sh | sh
-
-# Pull a model
-ollama pull llama2
-
-# Start server
-ollama serve
-```
-
-### Configuration
-
-Edit `config.toml` to customize settings:
-
-```toml
-[ollama]
-model = "llama3"  # Change model here
-
-[server]
-port = 8000       # Change server port
-```
-
-### Usage
-
-#### CLI Mode
-
-**Check Status:**
-```bash
 python main.py cli status
-```
-
-**Ingest Documents:**
-```bash
-# Create data directory and add documents
-mkdir data
-# Add your PDF, TXT, DOCX, or MD files
-
-# Ingest documents
-python main.py cli ingest ./data/
-```
-
-**Query the System:**
-```bash
-# Interactive chat
-python main.py cli query
-
-# Single question
+python main.py cli ingest ./data/      # PDF, TXT, DOCX, MD
 python main.py cli query -q "What is machine learning?"
+python main.py cli query               # interactive chat
+python main.py server                  # API on http://localhost:8000
 ```
 
-#### Server Mode
+See [`docs/MILVUS_SETUP.md`](docs/MILVUS_SETUP.md) if Milvus does not start. If you already run a container named `milvus_standalone`, stop it first or change the ports.
 
-**Start the API Server:**
+API examples:
+
 ```bash
-python main.py server
-```
-
-**Access the API:**
-- API: http://localhost:8000
-- Interactive Docs: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-
-**Example API Calls:**
-```bash
-# Query via API
-curl -X POST "http://localhost:8000/query" \
-  -H "Content-Type: application/json" \
+curl -X POST http://localhost:8000/query -H "Content-Type: application/json" \
   -d '{"question": "What is AI?", "top_k": 5}'
-
-# Upload document
-curl -X POST "http://localhost:8000/documents/upload" \
-  -F "file=@document.pdf"
-
-# Ingest documents
-curl -X POST "http://localhost:8000/documents/ingest" \
-  -H "Content-Type: application/json" \
-  -d '{"reset": false}'
+curl -X POST http://localhost:8000/documents/upload -F "file=@document.pdf"
+curl -X POST http://localhost:8000/documents/ingest -H "Content-Type: application/json" -d '{"reset": false}'
+curl http://localhost:8000/metrics
 ```
 
-## 📚 Documentation
+Interactive docs at http://localhost:8000/docs.
 
-- **[Quick Start](QUICKSTART.md)**: Get started in 5 minutes
-- **[API Documentation](docs/API_DOCUMENTATION.md)**: Complete API reference
-- **[Milvus Setup](docs/MILVUS_SETUP.md)**: Milvus installation and troubleshooting
-- **[Project Structure](docs/PROJECT_STRUCTURE.md)**: Codebase organization
+## Configuration
 
-## 🔧 Configuration
-
-Configuration is managed via `config.toml`:
+All settings are in [`config.toml`](config.toml): `milvus`, `embedding`, `ollama`, `document_processing`, `retrieval` (top_k, rerank), `observability`, `guardrails`, `gateway`, `cache`, `server` and `paths`.
 
 ```toml
-[milvus]
-host = "localhost"
-port = 19530
-collection_name = "rag_documents"
-
-[embedding]
-model = "sentence-transformers/all-MiniLM-L6-v2"
-dimension = 384
-
 [ollama]
-base_url = "http://localhost:11434"
 model = "llama3"
 
-# Processing
-CHUNK_SIZE=1000
-CHUNK_OVERLAP=200
-TOP_K=5
+[retrieval]
+rerank = true
+
+[gateway]
+fallback_models = ["granite4"]
 ```
 
-## 💻 Programmatic Usage
+## Programmatic usage
 
 ```python
 from rag_app import EmbeddingManager, MilvusManager, RAGPipeline
 
-# Initialize components
 embedding_manager = EmbeddingManager()
 milvus_manager = MilvusManager()
 milvus_manager.connect()
 milvus_manager.load_collection()
 
-# Create RAG pipeline
 rag = RAGPipeline(embedding_manager, milvus_manager)
-
-# Query
 result = rag.query("What is AI?", top_k=5)
-print(result['response'])
-## 📚 Documentation
-
-### Quick Start Guides
-- **[MCP_FINAL_SETUP.md](MCP_FINAL_SETUP.md)**: ✅ **START HERE** - Complete working MCP setup
-- **[QUICK_START_MCP.md](QUICK_START_MCP.md)**: 5-minute MCP quick start
-- **[QUICKSTART.md](QUICKSTART.md)**: General application quick start
-
-### MCP Server Documentation
-- **[HOW_TO_USE_MCP.md](HOW_TO_USE_MCP.md)**: Complete MCP usage guide with examples
-- **[CLAUDE_DESKTOP_SETUP.md](CLAUDE_DESKTOP_SETUP.md)**: Detailed Claude Desktop setup
-- **[MCP_SETUP_GUIDE.md](MCP_SETUP_GUIDE.md)**: General MCP information
-- **[docs/MCP_SERVER.md](docs/MCP_SERVER.md)**: Technical MCP API documentation
-
-### General Documentation
-- **[API Documentation](docs/API_DOCUMENTATION.md)**: Complete REST API reference
-- **[Milvus Setup](docs/MILVUS_SETUP.md)**: Milvus installation and troubleshooting
-- **[Project Structure](docs/PROJECT_STRUCTURE.md)**: Codebase organization
-
+print(result["response"], result["citations"])
 ```
 
-## 📈 Observability
+(Run from the repository root with `src` on `PYTHONPATH`; the project is not pip-installable.)
+
+## Documentation
+
+- [`QUICKSTART.md`](QUICKSTART.md): step-by-step setup
+- [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md): REST API reference
+- [`docs/MILVUS_SETUP.md`](docs/MILVUS_SETUP.md): Milvus setup and troubleshooting
+- [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md): modules and flows
+- [`evals/README.md`](evals/README.md): evals and red-team harness
+- MCP server (optional, untested; needs `pip install mcp`): [`MCP_FINAL_SETUP.md`](MCP_FINAL_SETUP.md), [`QUICK_START_MCP.md`](QUICK_START_MCP.md), [`HOW_TO_USE_MCP.md`](HOW_TO_USE_MCP.md), [`CLAUDE_DESKTOP_SETUP.md`](CLAUDE_DESKTOP_SETUP.md), [`MCP_SETUP_GUIDE.md`](MCP_SETUP_GUIDE.md), [`docs/MCP_SERVER.md`](docs/MCP_SERVER.md)
+
+## Observability
 
 Every request gets a trace with the latency of each stage (`input_check`, `embed`, `search`, `rerank`, `chunk_filter`, `generate`), prompt and completion tokens as reported by Ollama, guardrail events and an outcome (`answered`, `blocked`, `no_context` or `error`).
 
@@ -235,7 +136,7 @@ Example trace for a warm request on a laptop (llama3 via Ollama): 2.6 s in total
 Limits: metrics live in the server process and reset on restart; there is no cost estimate (local models); a streaming request whose client disconnects early is not recorded.
 
 
-## 🚦 LLM gateway
+## LLM gateway
 
 All Ollama calls go through [`core/gateway.py`](src/rag_app/core/gateway.py), configured under `[gateway]` and `[cache]` in `config.toml`.
 
@@ -260,114 +161,22 @@ Limits:
 - A fallback model has different quality and style from the primary. `evals/` turns the cache and fallback off so scores always measure the configured model.
 
 
-## 🧪 Testing
+
+## Testing
 
 ```bash
-# Run all tests
-python -m pytest tests/
-
-# Run with coverage
-python -m pytest --cov=src/rag_app tests/
+pip install -r requirements-dev.txt
+python -m pytest tests -q          # unit tests; Milvus and Ollama are not needed
+python -m evals.run_eval --rerank  # retrieval eval; needs Milvus (see evals/README.md)
 ```
 
-## 🏗️ Architecture
+## Built with
 
-```
-┌─────────────┐
-│  Documents  │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────────┐
-│ Document        │
-│ Processor       │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│ Embedding       │
-│ Generator       │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐
-│ MilvusDB        │
-│ (Vector Store)  │
-└──────┬──────────┘
-       │
-       ▼
-┌─────────────────┐     ┌─────────────┐
-│ RAG Pipeline    │────▶│   Ollama    │
-└─────────────────┘     └─────────────┘
-       │
-       ▼
-┌─────────────────┐
-│   Response      │
-└─────────────────┘
-```
+[Milvus](https://milvus.io/) (vector store), [Ollama](https://ollama.com/) (local LLMs), [sentence-transformers](https://www.sbert.net/) (embeddings and the cross-encoder reranker), [FastAPI](https://fastapi.tiangolo.com/) and [prometheus-client](https://github.com/prometheus/client_python).
 
-## 🛠️ Development
+## Not done yet
 
-```bash
-# Install in development mode
-pip install -e .
-
-# Run tests
-python -m pytest tests/
-
-# Format code
-black src/
-
-# Type checking
-mypy src/
-```
-
-## 📦 Dependencies
-
-- `pymilvus`: Milvus Python SDK
-- `sentence-transformers`: Embedding generation
-- `ollama`: Ollama Python client
-- `pypdf`: PDF processing
-- `python-docx`: DOCX processing
-- `langchain`: Document utilities
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Submit a pull request
-
-## 📄 License
-
-MIT License - see LICENSE file for details
-
-## 🙏 Acknowledgments
-
-- [MilvusDB](https://milvus.io/) for vector storage
-- [Ollama](https://ollama.ai/) for local LLM inference
-- [Sentence-Transformers](https://www.sbert.net/) for embeddings
-- [LangChain](https://python.langchain.com/) for document processing
-
-## 📞 Support
-
-- **Documentation**: See `docs/` directory
-- **Issues**: GitHub Issues
-- **Discussions**: GitHub Discussions
-
-## 🗺️ Roadmap
-
-- [ ] Web interface
-- [ ] Conversation history
-- [ ] Multiple collection support
-- [ ] Advanced filtering
-- [ ] Batch processing optimization
-- [ ] Docker Compose setup
-- [ ] API server
-
----
-
-**Built with ❤️ for the AI community**
+- Re-run the LLM-judged eval on the current code and hand-label a sample to check judge agreement.
+- Hybrid (BM25 + vector) retrieval; a paraphrase such as "Can you explain what a vector database is?" currently retrieves no context.
+- Dockerfile for the app, CI, and a cost-per-query estimate.
+- No `LICENSE` file has been added.
