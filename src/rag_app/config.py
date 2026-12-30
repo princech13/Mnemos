@@ -60,6 +60,11 @@ CACHE_SIMILARITY_THRESHOLD = _cache.get('similarity_threshold', 0.95)
 CACHE_TTL_SECONDS = _cache.get('ttl_seconds', 3600)
 CACHE_MAX_ENTRIES = _cache.get('max_entries', 256)
 
+# Cost Report Configuration
+_cost = _cfg.get_section('cost')
+COST_INPUT_PER_MILLION = _cost.get('input_per_million', 0.0)
+COST_OUTPUT_PER_MILLION = _cost.get('output_per_million', 0.0)
+
 # Application Settings
 DATA_DIR = _cfg.paths['data_dir']
 

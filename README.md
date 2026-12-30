@@ -98,6 +98,8 @@ rerank = true
 fallback_models = ["granite4"]
 ```
 
+Any existing key can be overridden with an environment variable `RAG__<SECTION>__<KEY>`, for example `RAG__MILVUS__HOST=milvus` or `RAG__GATEWAY__FALLBACK_MODELS='["granite4"]'`. Values take the type of the key in `config.toml`.
+
 ## Programmatic usage
 
 ```python
@@ -162,6 +164,29 @@ Limits:
 
 
 
+## Run in Docker
+
+```bash
+docker compose up -d --build        # Milvus + the API on http://localhost:8000
+```
+
+The app image bakes in the embedding and reranker models (CPU-only PyTorch, so it starts without downloads) and runs as a non-root user. Ollama is **not** containerised: the app reaches the Ollama running on your host through `host.docker.internal` (override with `OLLAMA_BASE_URL`). Traces and uploads are mounted from `./logs` and `./uploads`. The image is about 2.5 GB on Apple Silicon because the CPU-only PyTorch wheel only saves space on x86.
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and push to `main`:
+
+1. `pytest` (no live services needed).
+2. A retrieval eval gate: starts Milvus with `docker compose`, runs `python -m evals.run_eval --rerank --min-hit-rate 0.9 --min-mrr 0.9` and fails the build if retrieval quality drops. It needs no LLM, so it cannot catch generation regressions; the judged eval stays a manual run. The measured baseline is 0.95 for both metrics.
+
+## Cost per query
+
+```bash
+python -m src.rag_app.scripts.cost_report [--input-price 0.2 --output-price 0.2]
+```
+
+Reads `logs/traces.jsonl` and reports tokens, estimated cost per request and per answered request, cache hits with the tokens and cost they avoided, fallback use and latency percentiles. Local models cost nothing to call, so the prices in `[cost]` are **placeholders** for "what a hosted model of similar size would charge"; put in your provider's real prices before quoting a number. Example from a run through the Docker stack (6 requests: 2 LLM calls, 2 cache hits, 1 blocked injection, 1 no-context): 727 prompt and 51 completion tokens, 778 tokens served from cache.
+
 ## Testing
 
 ```bash
@@ -178,5 +203,6 @@ python -m evals.run_eval --rerank  # retrieval eval; needs Milvus (see evals/REA
 
 - Re-run the LLM-judged eval on the current code and hand-label a sample to check judge agreement.
 - Hybrid (BM25 + vector) retrieval; a paraphrase such as "Can you explain what a vector database is?" currently retrieves no context.
-- Dockerfile for the app, CI, and a cost-per-query estimate.
+- The CI gate covers retrieval only; the judged generation eval is not automated.
+- The Prometheus/Grafana stack is not in the compose file; `/metrics` is ready to scrape.
 - No `LICENSE` file has been added.

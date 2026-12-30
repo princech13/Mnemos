@@ -1,0 +1,14 @@
+.git
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+volumes
+logs
+data
+uploads
+evals/results
+docs
+tests
+*.pdf
+*.docx
