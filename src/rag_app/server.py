@@ -1,5 +1,5 @@
 """
-FastAPI server for RAG application
+FastAPI server for Mnemos
 """
 from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Response
 from fastapi.responses import StreamingResponse
@@ -27,7 +27,7 @@ config = get_config()
 app = FastAPI(
     title=config.app['name'],
     version=config.app['version'],
-    description="RAG Application API with Milvus and Ollama"
+    description="Mnemos API with Milvus and Ollama"
 )
 
 # Global instances (initialized on startup)
@@ -97,7 +97,7 @@ async def startup_event():
     """Initialize components on startup"""
     global doc_processor, embedding_manager, milvus_manager, rag_pipeline
     
-    print("🚀 Starting RAG Application Server...")
+    print("🚀 Starting Mnemos Server...")
     
     # Create upload directory
     upload_dir = Path(config.paths['upload_dir'])
@@ -153,7 +153,7 @@ async def shutdown_event():
 async def root():
     """Root endpoint"""
     return {
-        "message": "RAG Application API",
+        "message": "Mnemos API",
         "version": config.app['version'],
         "docs": "/docs"
     }

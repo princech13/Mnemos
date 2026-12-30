@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MCP Server for RAG Application
+MCP Server for Mnemos
 Exposes RAG functionality through Model Context Protocol
 """
 import asyncio
@@ -105,7 +105,7 @@ def initialize_components():
 
 
 # Create MCP server instance
-app = Server("rag-application")
+app = Server("mnemos")
 
 
 @app.list_tools()

@@ -1,5 +1,5 @@
 """
-Core modules for RAG application
+Core modules for Mnemos
 """
 
 from .embedding_manager import EmbeddingManager

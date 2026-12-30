@@ -2,7 +2,7 @@
 
 ## Overview
 
-The RAG Application now includes a Model Context Protocol (MCP) server that exposes RAG functionality through a standardized interface. This allows AI assistants and other MCP clients to interact with your RAG system programmatically.
+The Mnemos now includes a Model Context Protocol (MCP) server that exposes RAG functionality through a standardized interface. This allows AI assistants and other MCP clients to interact with your RAG system programmatically.
 
 ## What is MCP?
 
@@ -100,7 +100,7 @@ The `mcp_config.json` file configures how MCP clients connect to the server:
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
@@ -211,15 +211,15 @@ Create or edit `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
         "src.rag_app.mcp_server"
       ],
-      "cwd": "/path/to/your/rag_application",
+      "cwd": "/path/to/your/Mnemos",
       "env": {
-        "PYTHONPATH": "/path/to/your/rag_application"
+        "PYTHONPATH": "/path/to/your/Mnemos"
       }
     }
   }
@@ -369,7 +369,7 @@ For issues and questions:
 
 ## License
 
-This MCP server implementation is part of the RAG Application and follows the same license.
+This MCP server implementation is part of Mnemos and follows the same license.
 
 ---
 

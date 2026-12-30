@@ -1,5 +1,5 @@
 """
-Query Script for RAG Application
+Query Script for Mnemos
 Interactive and single-query modes
 """
 import argparse

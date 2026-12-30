@@ -1,6 +1,6 @@
-# RAG Application API Documentation
+# Mnemos API Documentation
 
-Complete API documentation for the RAG Application server.
+Complete API documentation for the Mnemos server.
 
 ## Base URL
 
@@ -22,7 +22,7 @@ Root endpoint with API information.
 **Response:**
 ```json
 {
-  "message": "RAG Application API",
+  "message": "Mnemos API",
   "version": "1.0.0",
   "docs": "/docs"
 }
@@ -44,7 +44,7 @@ Get system status including Milvus and Ollama.
 **Response:**
 ```json
 {
-  "app_name": "RAG Application",
+  "app_name": "Mnemos",
   "version": "1.0.0",
   "milvus_status": "running",
   "milvus_documents": 150,

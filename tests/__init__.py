@@ -1,5 +1,5 @@
 """
-Test suite for RAG application
+Test suite for Mnemos
 """
 
 # Made with Bob

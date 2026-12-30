@@ -50,7 +50,7 @@ ollama pull llama3
 Before connecting to Claude, test that your MCP server works:
 
 ```bash
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 
 # Test the server starts without errors
 timeout 3 python -m src.rag_app.mcp_server
@@ -93,15 +93,15 @@ open -a TextEdit claude_desktop_config.json
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
         "src.rag_app.mcp_server"
       ],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }
@@ -159,7 +159,7 @@ Use the get_status tool to check if the RAG system is working
 ```
 **RAG System Status**
 
-- App: RAG Application v1.0.0
+- App: Mnemos v1.0.0
 - Milvus: ✅ running
 - Documents indexed: 0
 - Ollama: ✅ running
@@ -358,7 +358,7 @@ Use the query_rag tool to ask: "What solutions are proposed for reducing emissio
 tail -f ~/Library/Logs/Claude/mcp*.log
 ```
 
-Look for errors related to "rag-application"
+Look for errors related to "mnemos"
 
 **Solution 2: Verify Configuration**
 ```bash
@@ -378,7 +378,7 @@ docker ps | grep milvus
 curl http://localhost:11434/api/tags
 
 # Test MCP server manually
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 python -m src.rag_app.mcp_server
 ```
 
@@ -397,7 +397,7 @@ docker restart milvus_standalone
 
 **Solution:**
 ```bash
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 pip install -r requirements.txt
 
 # Verify MCP is installed
@@ -425,12 +425,12 @@ If you're using a virtual environment:
 ```json
 {
   "mcpServers": {
-    "rag-application": {
-      "command": "/Users/prince/IKC/learning/rag_application/venv/bin/python",
+    "mnemos": {
+      "command": "/Users/prince/IKC/rag_application/venv/bin/python",
       "args": ["-m", "src.rag_app.mcp_server"],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }

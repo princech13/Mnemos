@@ -1,7 +1,7 @@
 # Project Structure
 
 ```
-rag_application/
+Mnemos/
 ├── main.py                      # Entry point: `python main.py cli|server`
 ├── config.toml                  # All settings (see "Configuration")
 ├── requirements.txt             # Runtime dependencies

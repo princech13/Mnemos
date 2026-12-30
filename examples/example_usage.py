@@ -1,5 +1,5 @@
 """
-Example usage of the RAG application
+Example usage of Mnemos
 Demonstrates how to use the components programmatically
 """
 from src.rag_app.core.embedding_manager import EmbeddingManager
@@ -166,7 +166,7 @@ def example_streaming_response():
 
 
 if __name__ == "__main__":
-    print("\nRAG Application - Example Usage\n")
+    print("\nMnemos - Example Usage\n")
     
     # Run examples (comment out as needed)
     try:
