@@ -1,6 +1,6 @@
 # Quick Start Guide
 
-Get your RAG application running in 5 minutes!
+Get Mnemos running in 5 minutes!
 
 ## Prerequisites
 
@@ -235,4 +235,4 @@ python main.py server --port 8080           # Custom port
 
 ---
 
-**That's it! You're ready to use your RAG application with Llama3! 🚀**
+**That's it! You're ready to use Mnemos with Llama3! 🚀**

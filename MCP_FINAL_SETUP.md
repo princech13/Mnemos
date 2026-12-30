@@ -26,12 +26,12 @@ Your MCP server is now completely set up and working with Claude Desktop!
 ```json
 {
   "mcpServers": {
-    "rag-application": {
-      "command": "/Users/prince/IKC/learning/rag_application/.venv/bin/python",
+    "mnemos": {
+      "command": "/Users/prince/IKC/rag_application/.venv/bin/python",
       "args": ["-m", "src.rag_app.mcp_server"],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }
@@ -143,10 +143,10 @@ Use the reset_collection tool with confirm: true
 ### To View Logs
 ```bash
 # View MCP server logs
-tail -f ~/Library/Logs/Claude/mcp-server-rag-application.log
+tail -f ~/Library/Logs/Claude/mcp-server-mnemos.log
 
 # Test server manually
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 source .venv/bin/activate
 python -m src.rag_app.mcp_server
 ```

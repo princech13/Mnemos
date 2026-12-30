@@ -1,8 +1,8 @@
-# MCP Server Setup Guide for RAG Application
+# MCP Server Setup Guide for Mnemos
 
 ## ✅ Current Status
 
-Your RAG application now has a **fully functional MCP (Model Context Protocol) server** implementation! This guide will help you set it up and use it with AI assistants like Claude Desktop.
+Your Mnemos now has a **fully functional MCP (Model Context Protocol) server** implementation! This guide will help you set it up and use it with AI assistants like Claude Desktop.
 
 ## 🎯 What's Already Implemented
 
@@ -86,30 +86,30 @@ Claude Desktop runs as a **separate application**, so it needs **absolute paths*
    ```json
    {
      "mcpServers": {
-       "rag-application": {
+       "mnemos": {
          "command": "python",
          "args": [
            "-m",
            "src.rag_app.mcp_server"
          ],
-         "cwd": "/Users/prince/IKC/learning/rag_application",
+         "cwd": "/Users/prince/IKC/rag_application",
          "env": {
-           "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+           "PYTHONPATH": "/Users/prince/IKC/rag_application"
          }
        }
      }
    }
    ```
    
-   **Note:** Replace `/Users/prince/IKC/learning/rag_application` with your actual project path if different.
+   **Note:** Replace `/Users/prince/IKC/rag_application` with your actual project path if different.
 
 3. **Verify Your Paths:**
    ```bash
    # Check if directory exists
-   ls -la /Users/prince/IKC/learning/rag_application
+   ls -la /Users/prince/IKC/rag_application
    
    # Check if MCP server exists
-   ls -la /Users/prince/IKC/learning/rag_application/src/rag_app/mcp_server.py
+   ls -la /Users/prince/IKC/rag_application/src/rag_app/mcp_server.py
    ```
 
 4. **Restart Claude Desktop** (Quit completely with Cmd+Q, then reopen)
@@ -117,7 +117,7 @@ Claude Desktop runs as a **separate application**, so it needs **absolute paths*
 5. **Verify Connection:**
    - Open Claude Desktop
    - Look for the 🔌 icon or tools menu
-   - You should see "rag-application" with 6 available tools
+   - You should see "mnemos" with 6 available tools
 
 ### Windows Setup
 
@@ -127,12 +127,12 @@ Claude Desktop runs as a **separate application**, so it needs **absolute paths*
    ```json
    {
      "mcpServers": {
-       "rag-application": {
+       "mnemos": {
          "command": "python",
          "args": ["-m", "src.rag_app.mcp_server"],
-         "cwd": "C:\\Users\\YourUsername\\path\\to\\rag_application",
+         "cwd": "C:\\Users\\YourUsername\\path\\to\\Mnemos",
          "env": {
-           "PYTHONPATH": "C:\\Users\\YourUsername\\path\\to\\rag_application"
+           "PYTHONPATH": "C:\\Users\\YourUsername\\path\\to\\Mnemos"
          }
        }
      }
@@ -149,12 +149,12 @@ Claude Desktop runs as a **separate application**, so it needs **absolute paths*
    ```json
    {
      "mcpServers": {
-       "rag-application": {
+       "mnemos": {
          "command": "python",
          "args": ["-m", "src.rag_app.mcp_server"],
-         "cwd": "/home/username/path/to/rag_application",
+         "cwd": "/home/username/path/to/Mnemos",
          "env": {
-           "PYTHONPATH": "/home/username/path/to/rag_application"
+           "PYTHONPATH": "/home/username/path/to/Mnemos"
          }
        }
      }
@@ -311,7 +311,7 @@ Expected output:
 ```
 **RAG System Status**
 
-- App: RAG Application v1.0.0
+- App: Mnemos v1.0.0
 - Milvus: ✅ running
 - Documents indexed: 0
 - Ollama: ✅ running

@@ -1,4 +1,4 @@
-# RAG Application with Milvus and Ollama
+# Mnemos with Milvus and Ollama
 
 A local Retrieval-Augmented Generation (RAG) application built to show the engineering around an LLM, not just the retrieval: **citations, reranking, an eval harness, guardrails with a red-team harness, tracing/metrics and an LLM gateway** (cache, fallback, token budgets). Everything runs locally with Milvus (vector store) and Ollama (LLM).
 
@@ -53,8 +53,8 @@ Known weaknesses: the judge is a local model validated against no human labels y
 Requirements: Python 3.11+ (tested on 3.13), Docker, [Ollama](https://ollama.com/).
 
 ```bash
-git clone https://github.com/princech13/rag_application
-cd rag_application
+git clone https://github.com/princech13/Mnemos
+cd Mnemos
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt        # use requirements-dev.txt to run tests
 

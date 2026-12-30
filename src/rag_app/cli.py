@@ -1,5 +1,5 @@
 """
-Unified CLI interface for RAG application
+Unified CLI interface for Mnemos
 """
 import sys
 import argparse
@@ -16,7 +16,7 @@ def print_banner():
     banner = """
     ╔═══════════════════════════════════════════════════════════╗
     ║                                                           ║
-    ║              RAG Application with Llama3                  ║
+    ║                     Mnemos with Llama3                    ║
     ║         Powered by MilvusDB & Ollama                      ║
     ║                                                           ║
     ╚═══════════════════════════════════════════════════════════╝
@@ -238,7 +238,7 @@ def cmd_reset(args):
 def main():
     """Main CLI entry point"""
     parser = argparse.ArgumentParser(
-        description="RAG Application - Retrieval-Augmented Generation with Milvus & Ollama",
+        description="Mnemos - Retrieval-Augmented Generation with Milvus & Ollama",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

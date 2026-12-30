@@ -1,5 +1,5 @@
 """
-Utility modules for RAG application
+Utility modules for Mnemos
 """
 
 # Made with Bob

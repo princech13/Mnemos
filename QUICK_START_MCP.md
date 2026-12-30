@@ -23,12 +23,12 @@ nano ~/Library/Application\ Support/Claude/claude_desktop_config.json
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": ["-m", "src.rag_app.mcp_server"],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }

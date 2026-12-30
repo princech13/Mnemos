@@ -1,5 +1,5 @@
 """
-RAG Application Package
+Mnemos Package
 A complete Retrieval-Augmented Generation system using MilvusDB and Ollama
 """
 

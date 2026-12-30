@@ -6,9 +6,9 @@ Since Claude Desktop runs as a **separate application**, it needs **absolute pat
 
 ## 📍 Your Project Location
 
-Your RAG application is located at:
+Your Mnemos is located at:
 ```
-/Users/prince/IKC/learning/rag_application
+/Users/prince/IKC/rag_application
 ```
 
 ## 🔧 Step-by-Step Setup for Claude Desktop
@@ -39,15 +39,15 @@ Create or edit the file `claude_desktop_config.json` in the Claude config direct
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
         "src.rag_app.mcp_server"
       ],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }
@@ -59,15 +59,15 @@ Create or edit the file `claude_desktop_config.json` in the Claude config direct
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
         "src.rag_app.mcp_server"
       ],
-      "cwd": "C:\\path\\to\\rag_application",
+      "cwd": "C:\\path\\to\\Mnemos",
       "env": {
-        "PYTHONPATH": "C:\\path\\to\\rag_application"
+        "PYTHONPATH": "C:\\path\\to\\Mnemos"
       }
     }
   }
@@ -79,15 +79,15 @@ Create or edit the file `claude_desktop_config.json` in the Claude config direct
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "python",
       "args": [
         "-m",
         "src.rag_app.mcp_server"
       ],
-      "cwd": "/home/username/path/to/rag_application",
+      "cwd": "/home/username/path/to/Mnemos",
       "env": {
-        "PYTHONPATH": "/home/username/path/to/rag_application"
+        "PYTHONPATH": "/home/username/path/to/Mnemos"
       }
     }
   }
@@ -101,7 +101,7 @@ Let's break down what each field means:
 ```json
 {
   "mcpServers": {
-    "rag-application": {              // Name of your MCP server (can be anything)
+    "mnemos": {              // Name of your MCP server (can be anything)
       "command": "python",             // Command to run (use full path if needed)
       "args": [                        // Arguments passed to the command
         "-m",                          // Run as module
@@ -133,12 +133,12 @@ Example output: `/usr/local/bin/python3`
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "/usr/local/bin/python3",  // Full path to Python
       "args": ["-m", "src.rag_app.mcp_server"],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }
@@ -151,13 +151,13 @@ Before restarting Claude, verify your paths are correct:
 
 ```bash
 # Check if the directory exists
-ls -la /Users/prince/IKC/learning/rag_application
+ls -la /Users/prince/IKC/rag_application
 
 # Check if the MCP server file exists
-ls -la /Users/prince/IKC/learning/rag_application/src/rag_app/mcp_server.py
+ls -la /Users/prince/IKC/rag_application/src/rag_app/mcp_server.py
 
 # Test if Python can find the module
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 python -m src.rag_app.mcp_server --help
 ```
 
@@ -202,7 +202,7 @@ Once Claude Desktop is open:
 
 1. Look for the **🔌 tools icon** or **hammer icon** in the interface
 2. Click it to see available tools
-3. You should see **6 tools** from "rag-application":
+3. You should see **6 tools** from "mnemos":
    - query_rag
    - ingest_documents
    - search_documents
@@ -222,7 +222,7 @@ Expected response:
 ```
 **RAG System Status**
 
-- App: RAG Application v1.0.0
+- App: Mnemos v1.0.0
 - Milvus: ✅ running
 - Documents indexed: 0
 - Ollama: ✅ running
@@ -257,7 +257,7 @@ tail -f ~/Library/Logs/Claude/mcp*.log
 **Solution:**
 ```bash
 # Install dependencies in the correct Python environment
-cd /Users/prince/IKC/learning/rag_application
+cd /Users/prince/IKC/rag_application
 pip install -r requirements.txt
 
 # Verify installation
@@ -283,12 +283,12 @@ If you're using a virtual environment:
 ```json
 {
   "mcpServers": {
-    "rag-application": {
-      "command": "/Users/prince/IKC/learning/rag_application/venv/bin/python",
+    "mnemos": {
+      "command": "/Users/prince/IKC/rag_application/venv/bin/python",
       "args": ["-m", "src.rag_app.mcp_server"],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }
@@ -299,15 +299,15 @@ If you're using a virtual environment:
 ```json
 {
   "mcpServers": {
-    "rag-application": {
+    "mnemos": {
       "command": "bash",
       "args": [
         "-c",
         "source venv/bin/activate && python -m src.rag_app.mcp_server"
       ],
-      "cwd": "/Users/prince/IKC/learning/rag_application",
+      "cwd": "/Users/prince/IKC/rag_application",
       "env": {
-        "PYTHONPATH": "/Users/prince/IKC/learning/rag_application"
+        "PYTHONPATH": "/Users/prince/IKC/rag_application"
       }
     }
   }

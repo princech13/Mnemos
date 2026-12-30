@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-RAG Application - Main Entry Point
+Mnemos - Main Entry Point
 Unified interface for CLI and Server modes
 """
 import sys
@@ -10,7 +10,7 @@ import argparse
 def main():
     """Main entry point with mode selection"""
     parser = argparse.ArgumentParser(
-        description="RAG Application - Retrieval-Augmented Generation with Milvus & Ollama",
+        description="Mnemos - Retrieval-Augmented Generation with Milvus & Ollama",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Modes:

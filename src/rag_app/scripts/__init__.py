@@ -1,5 +1,5 @@
 """
-CLI Scripts for RAG application
+CLI Scripts for Mnemos
 """
 
 # Made with Bob

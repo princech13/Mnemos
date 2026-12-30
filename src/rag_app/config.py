@@ -1,5 +1,5 @@
 """
-Configuration file for RAG application
+Configuration file for Mnemos
 Uses TOML configuration via config_loader
 """
 from .config_loader import get_config
