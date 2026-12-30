@@ -73,6 +73,13 @@ similarity_threshold = 0.95
 ttl_seconds = 3600
 max_entries = 256
 
+[cost]
+# Placeholder USD prices per 1M tokens used only by the cost report. Local Ollama models cost
+# nothing to call; these model "what would a hosted model of similar size charge?".
+# Replace them with your provider's current prices before quoting any number.
+input_per_million = 0.20
+output_per_million = 0.20
+
 [server]
 host = "0.0.0.0"
 port = 8000

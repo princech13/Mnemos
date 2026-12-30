@@ -1,10 +1,40 @@
 """
 TOML-based configuration loader
 """
+import json
 import os
 import tomli
 from pathlib import Path
 from typing import Any, Dict
+
+
+def _coerce(raw: str, current: Any) -> Any:
+    """Convert an environment string to the type of the value it overrides"""
+    if isinstance(current, bool):
+        return raw.strip().lower() in ("1", "true", "yes", "on")
+    if isinstance(current, int):
+        return int(raw)
+    if isinstance(current, float):
+        return float(raw)
+    if isinstance(current, list):
+        return json.loads(raw)
+    return raw
+
+
+def _apply_env_overrides(config: Dict[str, Any]) -> None:
+    """Override config.toml values with RAG__<SECTION>__<KEY> environment variables
+
+    Example: RAG__MILVUS__HOST=milvus, RAG__GATEWAY__FALLBACK_MODELS='["granite4"]'.
+    Only keys that already exist in config.toml can be overridden.
+    """
+    for name, raw in os.environ.items():
+        if not name.startswith("RAG__"):
+            continue
+        parts = name.lower().split("__")[1:]
+        if len(parts) != 2 or parts[0] not in config or parts[1] not in config[parts[0]]:
+            continue
+        section, key = parts
+        config[section][key] = _coerce(raw, config[section][key])
 
 
 class Config:
@@ -37,7 +67,9 @@ class Config:
     def _load_config(self) -> Dict[str, Any]:
         """Load configuration from TOML file"""
         with open(self.config_path, "rb") as f:
-            return tomli.load(f)
+            config = tomli.load(f)
+        _apply_env_overrides(config)
+        return config
     
     def get(self, key: str, default: Any = None) -> Any:
         """

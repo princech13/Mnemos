@@ -6,7 +6,9 @@ rag_application/
 ├── config.toml                  # All settings (see "Configuration")
 ├── requirements.txt             # Runtime dependencies
 ├── requirements-dev.txt         # Runtime + pytest
-├── docker-compose.yml           # Milvus standalone (single container)
+├── Dockerfile                   # App image (CPU torch, models baked in)
+├── docker-compose.yml           # Milvus standalone + the app
+├── .github/workflows/ci.yml     # pytest + retrieval eval gate
 ├── docker/milvus/embedEtcd.yaml # Embedded etcd settings for Milvus
 ├── src/rag_app/
 │   ├── config.py, config_loader.py   # config.toml loading
@@ -23,7 +25,7 @@ rag_application/
 │   │   ├── observability.py       # Traces (JSONL) + Prometheus metrics
 │   │   ├── citations.py           # [n] citation parsing and repair
 │   │   └── rag_pipeline.py        # Orchestrates the query flow
-│   └── scripts/                 # `ingest.py`, `query.py` CLI scripts
+│   └── scripts/                 # ingest.py, query.py, cost_report.py (cost from traces)
 ├── evals/                       # Retrieval/generation evals and red-team harness
 │   ├── dataset.jsonl            # 50 questions (40 answerable, 10 not)
 │   ├── corpus/                  # Eval documents
@@ -59,8 +61,9 @@ documents → DocumentProcessor (chunks) → EmbeddingManager → MilvusManager
 
 Everything is configured in `config.toml` (sections: `milvus`, `embedding`,
 `ollama`, `document_processing`, `retrieval`, `observability`, `guardrails`,
-`gateway`, `cache`, `server`, `paths`). There is no `.env` or `setup.py`; the
-project runs from the repository root.
+`gateway`, `cache`, `cost`, `server`, `paths`). Any key can be overridden with
+`RAG__<SECTION>__<KEY>` environment variables. There is no `.env` or `setup.py`;
+the project runs from the repository root.
 
 ## Testing
 

@@ -452,11 +452,14 @@ async def get_collection_stats():
 def main():
     """Main entry point for server"""
     import uvicorn
+    reload = config.server['reload']
+    # Passing the app object avoids a second import by name, which needs `src` on sys.path.
+    # Reload requires an import string, so it keeps the old behaviour.
     uvicorn.run(
-        "rag_app.server:app",
+        "rag_app.server:app" if reload else app,
         host=config.server['host'],
         port=config.server['port'],
-        reload=config.server['reload']
+        reload=reload
     )
 
 
