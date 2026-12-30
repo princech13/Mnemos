@@ -172,9 +172,7 @@ docker ps | grep milvus
 
 If not running:
 ```bash
-docker run -d --name milvus_standalone \
-  -p 19530:19530 -p 9091:9091 \
-  milvusdb/milvus:latest
+docker compose up -d milvus
 ```
 
 **2. Ollama is running:**

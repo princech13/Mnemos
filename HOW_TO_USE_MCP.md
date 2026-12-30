@@ -8,7 +8,7 @@ This guide shows you **exactly** how to set up and use your RAG MCP server with 
 
 Before starting, ensure you have:
 - [ ] Claude Desktop installed
-- [ ] Python 3.8+ installed
+- [ ] Python 3.11+ (tested on 3.13) installed
 - [ ] All dependencies installed (`pip install -r requirements.txt`)
 - [ ] Docker installed (for Milvus)
 
@@ -20,9 +20,7 @@ Open a terminal and run these commands:
 
 **1.1 Start Milvus (Vector Database):**
 ```bash
-docker run -d --name milvus_standalone \
-  -p 19530:19530 -p 9091:9091 \
-  milvusdb/milvus:latest
+docker compose up -d milvus
 ```
 
 **Verify Milvus is running:**
@@ -449,8 +447,7 @@ Create a startup script to launch services automatically:
 # save as start_rag_services.sh
 
 # Start Milvus
-docker start milvus_standalone || docker run -d --name milvus_standalone \
-  -p 19530:19530 -p 9091:9091 milvusdb/milvus:latest
+docker compose up -d milvus
 
 # Start Ollama
 ollama serve &
