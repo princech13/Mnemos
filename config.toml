@@ -53,6 +53,26 @@ max_query_chars = 1000
 block_injection = true
 redact_pii = true
 
+[gateway]
+# Models tried in order when the primary model fails or times out ([] disables fallback).
+# A fallback answer is not cached.
+fallback_models = ["granite4"]
+request_timeout_seconds = 120
+# Tokens (prompt + completion, as reported by Ollama) allowed per UTC day; 0 = unlimited.
+# When used up, requests that need the LLM are refused (HTTP 429 on /query); cache hits still work.
+daily_token_budget = 0
+# Approximate tokens (characters / 4) of retrieved context per request. The lowest-ranked
+# chunks that do not fit are dropped; the top chunk is always kept. 0 = unlimited.
+max_context_tokens = 1500
+
+[cache]
+# Reuse an answer when the question embedding is similar enough AND the retrieved context is identical.
+enabled = true
+# Cosine similarity. 0.95 is deliberately strict: "benefits of X" vs "drawbacks of X" scores ~0.94.
+similarity_threshold = 0.95
+ttl_seconds = 3600
+max_entries = 256
+
 [server]
 host = "0.0.0.0"
 port = 8000

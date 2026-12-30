@@ -235,6 +235,31 @@ Example trace for a warm request on a laptop (llama3 via Ollama): 2.6 s in total
 Limits: metrics live in the server process and reset on restart; there is no cost estimate (local models); a streaming request whose client disconnects early is not recorded.
 
 
+## 🚦 LLM gateway
+
+All Ollama calls go through [`core/gateway.py`](src/rag_app/core/gateway.py), configured under `[gateway]` and `[cache]` in `config.toml`.
+
+| Feature | Behaviour |
+|---|---|
+| **Semantic cache** | Reuses an earlier answer when the question embedding has cosine similarity ≥ 0.95 to a cached one **and** the retrieved chunks are identical, so an answer is never served for context it was not generated from. LRU, 1 h TTL, 256 entries. Only unmodified answers from the primary model are cached. Retrieval still runs on every request; the cache saves generation. |
+| **Fallback** | If the primary model errors or times out (`request_timeout_seconds`), the models in `fallback_models` are tried in order. When streaming, fallback only happens before the first token. |
+| **Token budgets** | `daily_token_budget` caps prompt + completion tokens per UTC day (as reported by Ollama); once used up, requests that need the LLM get HTTP 429 on `/query` while cache hits still work. `max_context_tokens` drops the lowest-ranked chunks that do not fit (estimated as characters / 4; the top chunk is always kept). |
+
+Metrics added to `/metrics`: `rag_cache_requests_total{result}`, `rag_cache_tokens_saved_total`, `rag_llm_errors_total{model}`, `rag_llm_fallbacks_total{from_model,to_model}`. Traces gain `cache`, `cache_similarity`, `tokens_saved`, `model` and `fallback`.
+
+Measured on a laptop with llama3 (eval corpus):
+
+- Same question twice: 7.0 s and 393 tokens, then 0.14 s and 0 tokens.
+- Paraphrase ("What is semantic caching?" then "What does semantic caching mean?", similarity 0.983): 4.0 s, then 0.11 s.
+- Primary model missing: the answer came from `granite4` (26 s including its cold load) and was not cached.
+
+Limits:
+
+- **The threshold is a trade-off.** MiniLM scores "benefits of chunk overlap" against "drawbacks of chunk overlap" at 0.935, higher than the paraphrase "What is chunk overlap and why use it?" against "Why do we use overlap between chunks?" (0.911). No threshold separates them, so 0.95 favours correctness and misses some paraphrases. A very close antonym pair above 0.95 could still be served the wrong answer.
+- All state (cache, budget) is in memory and resets on restart; the budget is global because the app has no users.
+- A fallback model has different quality and style from the primary. `evals/` turns the cache and fallback off so scores always measure the configured model.
+
+
 ## 🧪 Testing
 
 ```bash

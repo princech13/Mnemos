@@ -229,6 +229,9 @@ async def query(request: QueryRequest):
             stream=False
         )
         
+        if any(e['reason'] == 'daily_token_budget' for e in result['guardrail_events']):
+            raise HTTPException(status_code=429, detail=result['response'])
+        
         return QueryResponse(
             question=result['query'],
             answer=result['response'],
@@ -238,6 +241,8 @@ async def query(request: QueryRequest):
             removed_citations=result['removed_citations'],
             guardrail_events=result['guardrail_events']
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -262,6 +267,10 @@ async def query_stream(request: QueryRequest):
             if prepared["early_response"] is not None:
                 # Blocked or nothing relevant: the LLM is not called
                 answer = prepared["early_response"]
+                yield f"data: {json.dumps({'content': answer})}\n\n"
+            elif prepared.get("cached_response") is not None:
+                # Reused from the semantic cache: the LLM is not called
+                answer = prepared["cached_response"]
                 yield f"data: {json.dumps({'content': answer})}\n\n"
             else:
                 # Stream response (blocking Ollama iterator runs in a worker thread)

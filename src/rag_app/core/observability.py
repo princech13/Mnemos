@@ -36,6 +36,13 @@ LLM_TOKENS = Counter("rag_llm_tokens_total", "Tokens processed by the LLM (as re
                      ["type"], registry=REGISTRY)
 GUARDRAIL_EVENTS = Counter("rag_guardrail_events_total", "Guardrail events",
                            ["stage", "action", "reason"], registry=REGISTRY)
+CACHE_REQUESTS = Counter("rag_cache_requests_total", "Semantic cache lookups",
+                         ["result"], registry=REGISTRY)
+CACHE_TOKENS_SAVED = Counter("rag_cache_tokens_saved_total",
+                             "LLM tokens not spent because an answer came from the cache", registry=REGISTRY)
+LLM_ERRORS = Counter("rag_llm_errors_total", "Failed LLM calls", ["model"], registry=REGISTRY)
+LLM_FALLBACKS = Counter("rag_llm_fallbacks_total", "Answers produced by a fallback model",
+                        ["from_model", "to_model"], registry=REGISTRY)
 
 _file_lock = threading.Lock()
 
@@ -107,6 +114,9 @@ def record(trace: Trace) -> Dict:
         LLM_TOKENS.labels("completion").inc(trace.completion_tokens)
         for event in data.get("guardrail_events", []):
             GUARDRAIL_EVENTS.labels(event["stage"], event["action"], event["reason"]).inc()
+        if data.get("cache") in ("hit", "miss"):
+            CACHE_REQUESTS.labels(data["cache"]).inc()
+        CACHE_TOKENS_SAVED.inc(data.get("tokens_saved", 0))
 
         if config.OBSERVABILITY_TRACE_FILE:
             path = Path(config.OBSERVABILITY_TRACE_FILE)

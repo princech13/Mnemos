@@ -46,6 +46,20 @@ GUARDRAILS_REDACT_PII = _guardrails.get('redact_pii', True)
 _observability = _cfg.get_section('observability')
 OBSERVABILITY_TRACE_FILE = _observability.get('trace_file', 'logs/traces.jsonl')
 
+# Gateway Configuration
+_gateway = _cfg.get_section('gateway')
+GATEWAY_FALLBACK_MODELS = _gateway.get('fallback_models', [])
+GATEWAY_TIMEOUT_SECONDS = _gateway.get('request_timeout_seconds', 120)
+GATEWAY_DAILY_TOKEN_BUDGET = _gateway.get('daily_token_budget', 0)
+GATEWAY_MAX_CONTEXT_TOKENS = _gateway.get('max_context_tokens', 0)
+
+# Semantic Cache Configuration
+_cache = _cfg.get_section('cache')
+CACHE_ENABLED = _cache.get('enabled', False)
+CACHE_SIMILARITY_THRESHOLD = _cache.get('similarity_threshold', 0.95)
+CACHE_TTL_SECONDS = _cache.get('ttl_seconds', 3600)
+CACHE_MAX_ENTRIES = _cache.get('max_entries', 256)
+
 # Application Settings
 DATA_DIR = _cfg.paths['data_dir']
 
